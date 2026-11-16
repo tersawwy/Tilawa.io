@@ -203,6 +203,7 @@ def main():
         surah=args.surah,
         start_ayah=args.start_ayah,
         end_ayah=args.end_ayah,
+        word_pop=(style == "word-pop"),
     )
     print(f"    Timed words: {timed_words_path}\n")
 

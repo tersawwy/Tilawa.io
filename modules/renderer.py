@@ -204,7 +204,7 @@ def _render_mushaf(
     text_cfg = resolve_text(config.get("render"), aspect)
     print("    Rendering ayah text (browser shaping)...")
     images, pages, title = render_text_images(
-        _unique_ayah_words(timed_words), config["arabic"]["font"], W, H, "tmp/text",
+        _full_ayah_words(timed_words, surah), config["arabic"]["font"], W, H, "tmp/text",
         text=text_cfg, surah_title=_surah_title(surah) or None,
     )
     intervals = build_intervals(timed_words, pages, DURATION)
@@ -296,6 +296,32 @@ def _unique_ayah_words(timed_words: List[dict]) -> dict:
     for w in timed_words:
         ayahs.setdefault(w["ayah_number"], {}).setdefault(w["word_index"], w)
     return {a: [ws[i] for i in sorted(ws)] for a, ws in ayahs.items()}
+
+
+def _full_ayah_words(timed_words: List[dict], surah) -> dict:
+    """ayah_number → the COMPLETE ayah from the bundled text, for every ayah
+    that was recited at all.
+
+    What is displayed must be the Quran, not what the aligner heard: a clip
+    that starts or ends mid-ayah, or loses words to the crammed-tail drop,
+    still shows the whole ayah (with its end marker). Heard words only decide
+    which ayah/page is shown and when. The basmala (ayah 0) is its own text.
+    Without a known surah it falls back to the heard words and says so."""
+    from modules import quran_text
+    from modules.quran_align import BASMALA_AYAH, BASMALA_UTHMANI
+
+    heard = _unique_ayah_words(timed_words)
+    if not surah:
+        print("    Warning: surah unknown — showing heard words only (ayahs may be partial).")
+        return heard
+    full: dict = {}
+    for ayah in heard:
+        if ayah == BASMALA_AYAH:
+            texts = BASMALA_UTHMANI.split()
+        else:
+            texts = quran_text.ayah_words(int(surah), ayah)
+        full[ayah] = [{"ayah_number": ayah, "word_index": i, "text": t} for i, t in enumerate(texts)]
+    return full
 
 
 def _get_active_word_with_alpha(

@@ -19,20 +19,20 @@ import json
 import os
 import re
 import sys
+from functools import lru_cache
 from typing import Dict, List, Optional, Tuple
 
 import requests
 
 from modules import quran_align as qa
+from modules import quran_text
 
 
 # ─────────────────────────────────────────────────────────────
 # Constants
 # ─────────────────────────────────────────────────────────────
 
-QURANCOM_API  = "https://api.quran.com/api/v4"
 ALQURAN_API   = "https://api.alquran.cloud/v1"
-QURAN_CACHE   = "tmp/quran_clean.json"
 
 # Sahih International translation ID on Quran.com
 TRANSLATION_ID = 131
@@ -49,10 +49,14 @@ def build_timed_words(
     surah: int = None,
     start_ayah: int = None,
     end_ayah: int = None,
+    word_pop: bool = False,
 ) -> str:
     """
     Main entry point. Auto-detects surah/ayah unless overrides are given.
     Returns absolute path of the saved timed_words.json.
+
+    word_pop=True additionally merges very short words into display windows
+    (word-pop style only). Mushaf output keeps one entry per Quran word.
     """
     sync_cfg = config.get("sync", {}) or {}
 
@@ -130,8 +134,10 @@ def build_timed_words(
     # not audible (audio cut mid-word).
     timed_words = _drop_crammed_tail(timed_words)
 
-    # Add display windows for word-pop mode (harmless extra fields for mushaf mode)
-    timed_words = _compute_display_windows(timed_words)
+    # Display windows merge short words' text into the next entry, so they are
+    # computed for word-pop only; mushaf keeps 1 entry = 1 Quran word.
+    if word_pop:
+        timed_words = _compute_display_windows(timed_words)
 
     # ── Save ──────────────────────────────────────────────────
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
@@ -296,26 +302,15 @@ def _print_recitation_map(timed: List[dict], segs: List[qa.Segment], positions: 
 
 
 def _surah_length(surah: int) -> Optional[int]:
-    quran = _load_quran_index()
-    data = next((s for s in quran if s["number"] == surah), None)
-    return len(data["ayahs"]) if data else None
+    try:
+        return quran_text.ayah_count(surah)
+    except quran_text.QuranTextError:
+        return None
 
 
 def get_surah_name(surah: int) -> Tuple[str, str]:
-    """Return (arabic_name, english_name) for a surah number."""
-    try:
-        resp = requests.get(
-            f"{QURANCOM_API}/chapters/{surah}",
-            headers={"Accept": "application/json"},
-            timeout=10,
-        )
-        resp.raise_for_status()
-        ch = resp.json()["chapter"]
-        return ch.get("name_arabic", ""), ch.get("name_simple", "")
-    except Exception:
-        data = _alquran_api_get(f"surah/{surah}")
-        return data["data"].get("name", ""), data["data"].get("englishName", "")
-
+    """Return (arabic_name, english_name) for a surah number (bundled data)."""
+    return quran_text.surah_name(surah)
 
 
 # ─────────────────────────────────────────────────────────────
@@ -383,43 +378,25 @@ def _bigram_overlap(a: str, b: str) -> float:
 # Quran index (diacritic-stripped, cached)
 # ─────────────────────────────────────────────────────────────
 
+@lru_cache(maxsize=1)
 def _load_quran_index() -> list:
-    """Load (or build) the diacritic-stripped Quran index, cached locally."""
-    os.makedirs("tmp", exist_ok=True)
-    if os.path.exists(QURAN_CACHE):
-        with open(QURAN_CACHE, "r", encoding="utf-8") as f:
-            return json.load(f)
-
-    print("    Building Quran search index (one-time download ~2 MB)...")
-    resp = requests.get(f"{ALQURAN_API}/quran/ar.simple", timeout=30)
-    resp.raise_for_status()
-    data = resp.json()
-
+    """Diacritic-stripped Quran search index built from the bundled text."""
     quran = []
-    for surah in data["data"]["surahs"]:
+    for n in range(1, quran_text.SURAH_COUNT + 1):
         quran.append({
-            "number": surah["number"],
-            "englishName": surah["englishName"],
+            "number": n,
             "ayahs": [
-                {
-                    "number": a["numberInSurah"],
-                    "clean": _clean_arabic(a["text"]),
-                }
-                for a in surah["ayahs"]
+                {"number": a, "clean": _clean_arabic(quran_text.ayah_text(n, a))}
+                for a in range(1, quran_text.ayah_count(n) + 1)
             ],
         })
-
-    with open(QURAN_CACHE, "w", encoding="utf-8") as f:
-        json.dump(quran, f, ensure_ascii=False)
-
-    print(f"    Index cached → {QURAN_CACHE}")
     return quran
 
 
 def _clean_arabic(text: str) -> str:
     """Strip diacritics, tatweel, normalize alef variants."""
     text = re.sub(
-        r'[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED]',
+        r'[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED\u06DE\u06E9]',
         '', text
     )
     text = text.replace('\u0640', '')
@@ -434,39 +411,22 @@ def _clean_arabic(text: str) -> str:
 
 def fetch_quran_words(surah: int, start_ayah: int, end_ayah: int) -> List[dict]:
     """
-    Fetch per-word Uthmani Arabic from Quran.com API v4 (correct OpenType font data).
-    Fetch ayah-level English translation from alquran.cloud (natural sentence, not word-by-word).
+    Per-word Uthmani Arabic from the bundled, checksum-verified text, plus the
+    ayah-level English translation from alquran.cloud (best effort: the
+    translation is not bundled and a failure leaves english_text empty).
     Returns flat list of word dicts with ayah_number, text, english_text, word_index.
     """
-    # ── English translations (alquran.cloud — gives proper sentences) ──
-    eng_data = _alquran_api_get(f"surah/{surah}/en.sahih")
-    english_by_ayah = {
-        a["numberInSurah"]: a["text"]
-        for a in eng_data["data"]["ayahs"]
-    }
+    try:
+        eng_data = _alquran_api_get(f"surah/{surah}/en.sahih")
+        english_by_ayah = {a["numberInSurah"]: a["text"] for a in eng_data["data"]["ayahs"]}
+    except Exception as e:
+        print(f"    (English translation unavailable: {e})")
+        english_by_ayah = {}
 
-    # ── Arabic words per ayah (Quran.com API v4) ──
     words = []
     for ayah_num in range(start_ayah, end_ayah + 1):
-        verse_key = f"{surah}:{ayah_num}"
-        url = (
-            f"{QURANCOM_API}/verses/by_key/{verse_key}"
-            f"?words=true&word_fields=text_uthmani"
-        )
-        resp = requests.get(url, headers={"Accept": "application/json"}, timeout=15)
-        resp.raise_for_status()
-        verse = resp.json()["verse"]
-
         english = english_by_ayah.get(ayah_num, "")
-
-        # Only include actual words (skip end-of-ayah markers like ١)
-        word_idx = 0
-        for w in verse.get("words", []):
-            if w.get("char_type_name") != "word":
-                continue
-            text = w.get("text_uthmani") or w.get("text", "")
-            if not text.strip():
-                continue
+        for word_idx, text in enumerate(quran_text.ayah_words(surah, ayah_num)):
             words.append({
                 "ayah_number": ayah_num,
                 "word_index": word_idx,
@@ -475,8 +435,6 @@ def fetch_quran_words(surah: int, start_ayah: int, end_ayah: int) -> List[dict]:
                 "start": None,
                 "end": None,
             })
-            word_idx += 1
-
     return words
 
 
