@@ -11,7 +11,9 @@ interface FieldProps {
 
 /** Label + control + hint, wired for assistive tech (htmlFor, aria-describedby). */
 export function Field({ label, children, hint, hintKind = "", hintIcon }: FieldProps) {
-  const id = useId();
+  const generated = useId();
+  const own = isValidElement(children) ? (children.props as { id?: string }).id : undefined;
+  const id = own ?? generated;                       // keep an id the control already has
   const hintId = `${id}-hint`;
   const control = isValidElement(children)
     ? cloneElement(children as ReactElement<Record<string, unknown>>, {

@@ -139,7 +139,7 @@ body {
 .btn.side-toggle { display: none; }
 
 /* ── Main column ────────────────────────────────────────────────── */
-.main { flex: 999 1 560px; min-width: 0; padding: 24px 32px 32px; display: flex; flex-direction: column; gap: 24px; }
+.main { position: relative; flex: 999 1 560px; min-width: 0; padding: 24px 32px 32px; display: flex; flex-direction: column; gap: 24px; }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .top-r { display: flex; align-items: center; gap: 8px; }
 

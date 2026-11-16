@@ -134,8 +134,11 @@ def start_job(body: JobIn):
 
 @app.get("/api/jobs")
 def jobs():
-    live = [j.summary() for j in runner.live()]
-    hist = history.scan(settings_store.load()["output_dir"])
+    live_jobs = runner.live()
+    live = [j.summary() for j in live_jobs]
+    live_ids = {j.id for j in live_jobs}
+    # a running job already has its .qa.json on disk; it must not show up twice
+    hist = [h for h in history.scan(settings_store.load()["output_dir"]) if h["id"] not in live_ids]
     return live + hist
 
 
@@ -163,7 +166,10 @@ def job_detail(job_id: str):
     d = Path(settings_store.load()["output_dir"]).expanduser()
     qa = d / f"{job_id}.qa.json"
     if qa.is_file():
-        return {"id": job_id, "state": "done", "qa": json.loads(qa.read_text(encoding="utf-8")),
+        qa_data = json.loads(qa.read_text(encoding="utf-8"))
+        req_f = d / f"{job_id}.req.json"
+        return {"id": job_id, "state": "done", "qa": qa_data, "integrity": _integrity_for(qa_data),
+                "req": json.loads(req_f.read_text(encoding="utf-8")) if req_f.is_file() else None,
                 "video": f"/api/jobs/{job_id}/video", "file": f"{job_id}.mp4",
                 "size_bytes": (d / f"{job_id}.mp4").stat().st_size if (d / f"{job_id}.mp4").exists() else None}
     raise HTTPException(404, "no such job")
@@ -206,6 +212,70 @@ def job_cancel(job_id: str):
     if not runner.cancel(job_id):
         raise HTTPException(409, "not running")
     return {"ok": True}
+
+
+def _integrity_for(qa: dict) -> dict:
+    """Text integrity for a finished video: the bundled text must verify now, and be
+    the same text the video was made from."""
+    now = checks.integrity()
+    recorded = qa.get("text_sha256")
+    ok = bool(now["ok"]) and (recorded is None or recorded == now["current"])
+    reason = None
+    if not now["ok"]:
+        reason = "The bundled Quran text no longer matches its checksum."
+    elif recorded is not None and recorded != now["current"]:
+        reason = "The Quran text was updated after this video was made."
+    return {"ok": ok, "reason": reason}
+
+
+@app.get("/api/integrity")
+def integrity():
+    return checks.integrity()
+
+
+class UploadIn(BaseModel):
+    privacy: str = "private"
+    confirmed: bool = False
+
+
+@app.post("/api/jobs/{job_id}/upload")
+def upload(job_id: str, body: UploadIn):
+    """Upload a finished video to TikTok. Experimental; every gate is enforced here,
+    not just in the browser."""
+    cfg = settings_store.load()
+    if not cfg["tiktok_enabled"]:
+        raise HTTPException(403, "TikTok upload is turned off in Settings.")
+    if not body.confirmed:
+        raise HTTPException(400, "Upload needs an explicit confirmation.")
+    if body.privacy not in ("private", "public"):
+        raise HTTPException(422, "Privacy must be private or public.")
+    d = Path(cfg["output_dir"]).expanduser()
+    if "/" in job_id or ".." in job_id or not (d / f"{job_id}.qa.json").is_file() or not (d / f"{job_id}.mp4").is_file():
+        raise HTTPException(404, "no such video")
+    qa = json.loads((d / f"{job_id}.qa.json").read_text(encoding="utf-8"))
+    if not qa.get("upload_allowed"):
+        raise HTTPException(409, "Upload is blocked: this video has a blocking problem.")
+    integ = _integrity_for(qa)
+    if not integ["ok"]:
+        raise HTTPException(409, f"Upload is blocked: {integ['reason']}")
+
+    import yaml
+
+    from .paths import ROOT
+
+    conf = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))["tiktok"]
+    ar, en = quran_text.surah_name(int(qa["surah"]))
+    caption = f"{conf['caption'].format(surah_name_ar=ar, surah_name_en=en)}\n{conf['hashtags']}"
+    from modules.uploader import upload_to_tiktok
+
+    try:
+        url = upload_to_tiktok(video_path=str(d / f"{job_id}.mp4"), cookies_file=str(ROOT / conf["cookies_file"]),
+                               caption=caption, privacy=body.privacy)
+    except FileNotFoundError:
+        raise HTTPException(409, "TikTok isn't connected on this Mac yet.")
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"TikTok didn't accept the upload: {type(e).__name__}")
+    return {"url": url or None}
 
 
 @app.get("/api/jobs/{job_id}/video")

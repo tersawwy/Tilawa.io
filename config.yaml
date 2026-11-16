@@ -66,7 +66,7 @@ tiktok:
   cookies_file: "cookies/tiktok_cookies.txt"
   caption: "{surah_name_ar} | Surah {surah_name_en}"
   hashtags: "#quran #recitation #islam #peace #quranrecitation #fyp #foryoupage"
-  privacy: "public"          # use "private" for test runs
+  privacy: "private"         # "public" only on purpose; the app asks every time
 
 sync:
   ctc_model: "jonatasgrosman/wav2vec2-large-xlsr-53-arabic"   # listens + aligns (keeps repeats)

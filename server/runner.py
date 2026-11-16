@@ -282,6 +282,8 @@ class Runner:
         mp4, qa = out.parent / f"{final}.mp4", out.parent / f"{final}.qa.json"
         out.rename(mp4)
         out.with_suffix(".qa.json").rename(qa)
+        # keep the request next to the video so "Regenerate With Changes" can prefill from it
+        (out.parent / f"{final}.req.json").write_text(json.dumps(job.req, ensure_ascii=False), encoding="utf-8")
         job.final_id = final
         job.state = "done"
         for ev in job.events:

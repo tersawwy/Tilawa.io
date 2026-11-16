@@ -116,3 +116,89 @@ def test_history_from_qa_and_failed_records(tmp_path):
     assert (j["title"], j["ref"], j["status"], j["text"]) == ("As-Sajdah", "32:15–17", "warn", "Ready · 1 warning")
     assert j["ticks"] == [{"t": 24.3, "kind": "w"}] and len(j["durs"]) == 2
     assert jobs["run-1"]["status"] == "fail" and jobs["run-1"]["text"] == "Failed · Disk full"
+
+
+def test_live_job_is_not_listed_twice(tmp_path, monkeypatch):
+    """While a job renders its .qa.json already exists; the list must show it once."""
+    from server import app as srv
+
+    (tmp_path / "run-1.qa.json").write_text(json.dumps({"surah": 112, "ayahs": [1], "gates": [], "warnings": [], "strip": []}))
+    monkeypatch.setattr(srv.settings_store, "load", lambda: {"output_dir": str(tmp_path)})
+    fake = Job(id="run-1", req={}, state="running")
+    monkeypatch.setattr(srv.runner, "live", lambda: [fake])
+    ids = [j["id"] for j in srv.jobs()]
+    assert ids == ["run-1"]
+
+
+# ── upload gates (the uploader itself must never run in tests) ──────────────
+@pytest.fixture
+def upload_env(tmp_path, monkeypatch):
+    from fastapi import HTTPException
+
+    from server import app as srv
+
+    def boom(*a, **k):
+        raise AssertionError("uploader must not be called in tests")
+
+    monkeypatch.setattr("modules.uploader.upload_to_tiktok", boom)
+    cfg = {"output_dir": str(tmp_path), "tiktok_enabled": True}
+    monkeypatch.setattr(srv.settings_store, "load", lambda: cfg)
+    monkeypatch.setattr(srv.checks, "integrity", lambda: {"ok": True, "current": "x", "recorded": "x"})
+    qa = {"surah": 112, "ayahs": [1], "gates": [], "warnings": [], "strip": [], "upload_allowed": True, "text_sha256": "x"}
+    (tmp_path / "v.qa.json").write_text(json.dumps(qa))
+    (tmp_path / "v.mp4").write_bytes(b"x")
+    return srv, cfg, tmp_path, qa, HTTPException
+
+
+def _try(srv, **body):
+    return srv.upload("v", srv.UploadIn(**body))
+
+
+def test_upload_refused_when_turned_off_in_settings(upload_env):
+    srv, cfg, _, _, HTTPException = upload_env
+    cfg["tiktok_enabled"] = False
+    with pytest.raises(HTTPException) as e:
+        _try(srv, confirmed=True)
+    assert e.value.status_code == 403
+
+
+def test_upload_needs_explicit_confirmation_and_valid_privacy(upload_env):
+    srv, _, _, _, HTTPException = upload_env
+    with pytest.raises(HTTPException) as e:
+        _try(srv, confirmed=False)
+    assert e.value.status_code == 400
+    with pytest.raises(HTTPException) as e:
+        _try(srv, confirmed=True, privacy="friends")
+    assert e.value.status_code == 422
+
+
+def test_upload_refused_for_a_blocked_video(upload_env):
+    srv, _, tmp_path, qa, HTTPException = upload_env
+    qa["upload_allowed"] = False
+    (tmp_path / "v.qa.json").write_text(json.dumps(qa))
+    with pytest.raises(HTTPException) as e:
+        _try(srv, confirmed=True)
+    assert e.value.status_code == 409 and "blocking" in e.value.detail
+
+
+def test_upload_refused_when_text_integrity_fails(upload_env, monkeypatch):
+    srv, _, _, _, HTTPException = upload_env
+    monkeypatch.setattr(srv.checks, "integrity", lambda: {"ok": False, "current": "y", "recorded": "x"})
+    with pytest.raises(HTTPException) as e:
+        _try(srv, confirmed=True)
+    assert e.value.status_code == 409 and "checksum" in e.value.detail
+
+
+def test_upload_refused_when_text_changed_since_the_video_was_made(upload_env, monkeypatch):
+    srv, _, _, _, HTTPException = upload_env
+    monkeypatch.setattr(srv.checks, "integrity", lambda: {"ok": True, "current": "NEW", "recorded": "NEW"})
+    with pytest.raises(HTTPException) as e:
+        _try(srv, confirmed=True)
+    assert e.value.status_code == 409 and "updated" in e.value.detail
+
+
+def test_upload_rejects_path_tricks(upload_env):
+    srv, _, _, _, HTTPException = upload_env
+    with pytest.raises(HTTPException) as e:
+        srv.upload("../etc/passwd", srv.UploadIn(confirmed=True))
+    assert e.value.status_code == 404

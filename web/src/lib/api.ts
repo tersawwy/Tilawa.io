@@ -13,7 +13,7 @@ export interface JobDetail {
   title: string; ref: string; text?: string; stage?: string; stage_pct?: number; overall?: number;
   started_at?: number; error?: { code: string; message?: string; free_bytes?: number } | null;
   events: JobEvent[]; log?: string | null; stages?: Record<string, string>; req?: JobRequest | null;
-  qa?: unknown; video?: string; file?: string; size_bytes?: number | null;
+  qa?: unknown; integrity?: { ok: boolean; reason: string | null }; video?: string; file?: string; size_bytes?: number | null;
 }
 export interface Probe { title: string; duration_s: number }
 

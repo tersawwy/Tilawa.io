@@ -1,18 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, type Probe } from "../lib/api";
 import { fmt, parseClock, toClock } from "../lib/format";
-import { checkRange, matchSurahs } from "../lib/surah";
+import { checkRange } from "../lib/surah";
 import { setupBlocker, useSetup } from "../lib/setup";
 import { useJobs } from "../lib/jobs";
 import { looksLikeYouTube } from "../lib/youtube";
 import type { AspectOpt, BackgroundOpt, Look, MoodOpt, StyleOpt, SurahInfo } from "../lib/types";
-import { ArabicName } from "../components/ArabicName";
 import { Btn, Kbd } from "../components/Btn";
 import { Field, Input } from "../components/Field";
 import { Icon } from "../components/Icon";
 import { Player } from "../components/Player";
 import { SegmentedControl } from "../components/SegmentedControl";
+import { SurahPicker } from "../components/SurahPicker";
 import { TopBar } from "../components/TopBar";
 
 const MOODS = ["Auto", "Rain", "Mountains", "Sky", "Ocean", "Forest"] as const;
@@ -33,10 +33,7 @@ export function NewVideo() {
   // "I know the surah"
   const [surahOpen, setSurahOpen] = useState(false);
   const [surahs, setSurahs] = useState<SurahInfo[]>([]);
-  const [surahQuery, setSurahQuery] = useState("");
   const [surah, setSurah] = useState<SurahInfo | null>(null);
-  const [listOpen, setListOpen] = useState(false);
-  const [hi, setHi] = useState(0);
   const [startAyah, setStartAyah] = useState("");
   const [endAyah, setEndAyah] = useState("");
 
@@ -63,7 +60,6 @@ export function NewVideo() {
 
   const startS = parseClock(start);
   const lenS = parseClock(length);
-  const matches = useMemo(() => matchSurahs(surahs, surahQuery), [surahs, surahQuery]);
   const range = checkRange(surah, startAyah, endAyah);
 
   // Validation → what the hints say, and why Generate is off
@@ -111,11 +107,6 @@ export function NewVideo() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-
-  const pickSurah = (s: SurahInfo) => {
-    setSurah(s); setSurahQuery(s.name); setListOpen(false);
-    if (startAyah === "") setStartAyah("1");
-  };
 
   const setL = <K extends keyof Look>(k: K, v: Look[K]) => setLook((l) => ({ ...l, [k]: v }));
   const footageTag = look.background === "Nature footage" ? `Footage · ${look.mood}` : "Source video";
@@ -173,34 +164,7 @@ export function NewVideo() {
             {surahOpen && (
               <div id="surah-body" style={{ display: "flex", flexDirection: "column", gap: 12, paddingLeft: 24 }}>
                 <Field label="Surah">
-                  <div style={{ position: "relative" }}>
-                    <input
-                      className="in" type="text" role="combobox" aria-expanded={listOpen && matches.length > 0}
-                      aria-controls="surah-list" aria-autocomplete="list" aria-label="Surah"
-                      placeholder="Number, name or Arabic name" value={surahQuery} spellCheck={false} autoComplete="off"
-                      onChange={(e) => { setSurahQuery(e.target.value); setSurah(null); setListOpen(true); setHi(0); }}
-                      onFocus={() => setListOpen(true)}
-                      onKeyDown={(e) => {
-                        if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(h + 1, matches.length - 1)); }
-                        else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
-                        else if (e.key === "Enter" && listOpen && matches[hi]) { e.preventDefault(); e.stopPropagation(); pickSurah(matches[hi]); }
-                        else if (e.key === "Escape" && listOpen) { e.stopPropagation(); setListOpen(false); }
-                      }}
-                    />
-                    {listOpen && matches.length > 0 && (
-                      <div className="cmb" id="surah-list" role="listbox" aria-label="Surah matches" style={{ position: "absolute", left: 0, right: 0, top: "100%", marginTop: 4, zIndex: 5 }}>
-                        {matches.map((s, i) => (
-                          <button key={s.number} type="button" role="option" aria-selected={i === hi} className={i === hi ? "on" : ""}
-                            onMouseDown={(e) => { e.preventDefault(); pickSurah(s); }}>
-                            <span className="mono" style={{ width: 24 }}>{s.number}</span>
-                            <span style={{ fontWeight: 500 }}>{s.name}</span>
-                            <span className="t2 mono">{s.ayahs} ayahs</span>
-                            <span style={{ marginLeft: "auto" }}><ArabicName text={s.name_ar} /></span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  <SurahPicker surahs={surahs} value={surah} onPick={(x) => { setSurah(x); if (x && startAyah === "") setStartAyah("1"); }} />
                 </Field>
                 <div className="row2" style={{ maxWidth: 360 }}>
                   <Field label="Start ayah" hint={surah ? range.startError : undefined} hintKind="err" hintIcon="x">

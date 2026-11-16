@@ -58,8 +58,8 @@ def build_report(timed_words: List[dict], meta: dict, audio_duration: Optional[f
     def gate(name, msg, t=None):
         gates.append({"gate": name, "message": msg, "t_s": None if t is None else round(t, 2)})
 
-    def warn(name, msg, t=None):
-        warnings.append({"warning": name, "message": msg, "t_s": None if t is None else round(t, 2)})
+    def warn(name, msg, t=None, **extra):
+        warnings.append({"warning": name, "message": msg, "t_s": None if t is None else round(t, 2), **extra})
 
     if not words:
         gate("no_words", "No Quran words were aligned to the audio.")
@@ -106,7 +106,7 @@ def build_report(timed_words: List[dict], meta: dict, audio_duration: Optional[f
             if p["heard_words"] < p["ayah_words"]:
                 at = min(w["start"] for w in words if w["ayah_number"] == a)
                 warn("partial_ayah", f"Ayah {a}: only {p['heard_words']}/{p['ayah_words']} words heard "
-                                     "although it is not at the clip edge.", at)
+                                     "although it is not at the clip edge.", at, ayah=a)
 
         # Suspicious tail: the held final sound of one ayah read as the first
         # word(s) of the next. The whole next ayah would be shown on screen.
@@ -118,7 +118,8 @@ def build_report(timed_words: List[dict], meta: dict, audio_duration: Optional[f
                     and dur <= cfg["tail_fragment_max_sec"] and lw[0]["word_index"] == 0):
                 warn("tail_ayah_fragment",
                      f"Ayah {last} appears only as {len(lw)} word(s) in {dur:.1f}s at the end; it may be "
-                     "the held final sound of the previous ayah. The whole ayah would be shown.", lw[0]["start"])
+                     "the held final sound of the previous ayah. The whole ayah would be shown.", lw[0]["start"],
+                     ayah=last, previous_ayah=ayahs[-2])
 
     # ── riwaya (other recitation) ─────────────────────────────
     if riwaya and riwaya.get("suspect"):

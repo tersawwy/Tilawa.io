@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Tilawa launcher: installs what's missing, builds the web app if needed, starts the
+# local server and opens your browser.
+#
+#   ./tilawa            start Tilawa
+#   ./tilawa --check    show what would be done, change nothing
+#   ./tilawa --port N   use another port (default 8765)
+#
+# TILAWA_PYTHON=/path/to/python  use that interpreter as is (skips the .venv setup).
+set -euo pipefail
+cd "$(dirname "$0")"
+
+PORT=8765; CHECK=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --check) CHECK=1 ;;
+    --port) PORT="${2:?--port needs a number}"; shift ;;
+    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "Unknown option: $1 (try --help)"; exit 2 ;;
+  esac
+  shift
+done
+
+say()  { printf '\n\033[1m%s\033[0m\n' "$*"; }
+fail() { printf '\n\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
+todo() { if [ "$CHECK" = 1 ]; then echo "  would: $*"; else return 1; fi; }
+
+# ── 1. Python ───────────────────────────────────────────────────────
+if [ -n "${TILAWA_PYTHON:-}" ]; then
+  PY="$TILAWA_PYTHON"
+else
+  command -v python3 >/dev/null 2>&1 || fail "Python 3 isn't installed. Get it from https://www.python.org/downloads/ and run ./tilawa again."
+  python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
+    || fail "Python 3.10 or newer is needed (you have $(python3 --version 2>&1)). Get it from https://www.python.org/downloads/"
+  PY=".venv/bin/python"
+  if [ ! -x "$PY" ]; then
+    say "Setting up Tilawa for the first time (this takes a few minutes)"
+    todo "create .venv and install requirements.txt + server/requirements.txt" || {
+      python3 -m venv .venv
+      "$PY" -m pip install --quiet --upgrade pip
+      "$PY" -m pip install -r requirements.txt -r server/requirements.txt
+    }
+  fi
+fi
+
+# ── 2. Chromium (draws the text onto the video) ─────────────────────
+if [ "$CHECK" = 1 ]; then
+  [ -x "$PY" ] && "$PY" - <<'PYEOF' || echo "  would: install Chromium (python -m playwright install chromium)"
+import sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    sys.exit(0 if Path(p.chromium.executable_path).exists() else 1)
+PYEOF
+elif ! "$PY" - <<'PYEOF'
+import sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    sys.exit(0 if Path(p.chromium.executable_path).exists() else 1)
+PYEOF
+then
+  say "Installing Chromium (about 150 MB)"
+  "$PY" -m playwright install chromium
+fi
+
+# ── 3. Web app ──────────────────────────────────────────────────────
+if [ ! -f web/dist/index.html ]; then
+  command -v npm >/dev/null 2>&1 || fail "Node.js isn't installed, and it's needed once to build the app. Get it from https://nodejs.org (the LTS version) and run ./tilawa again."
+  say "Building the app (one time)"
+  todo "npm install && npm run build in web/" || {
+    (cd web && npm install --no-audit --no-fund && npm run build)
+  }
+fi
+
+# ── 4. ffmpeg (the app's first-run page explains this too) ──────────
+command -v ffmpeg >/dev/null 2>&1 || echo "Note: ffmpeg isn't installed yet. Tilawa will show how to add it (brew install ffmpeg)."
+
+# ── 5. Go ───────────────────────────────────────────────────────────
+if [ "$CHECK" = 1 ]; then echo; echo "Check done. Nothing was changed."; exit 0; fi
+if lsof -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+  say "Port $PORT is already in use. Tilawa may already be running: opening it."
+  open "http://127.0.0.1:$PORT" 2>/dev/null || true
+  exit 0
+fi
+say "Starting Tilawa at http://127.0.0.1:$PORT   (press Control-C to stop)"
+exec "$PY" -m server --port "$PORT"

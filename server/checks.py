@@ -124,3 +124,15 @@ def models() -> list:
         out.append({"id": key, "label": labels[key], "repo": repo, "size_bytes": int(size),
                     "done_bytes": int(done), "ready": ready})
     return out
+
+
+def integrity() -> dict:
+    """Does the bundled Quran text still match its recorded checksum?"""
+    from modules import quran_text
+
+    try:
+        recorded = Path(quran_text.SUMS_FILE).read_text(encoding="utf-8").split()[0]
+        current = quran_text.checksum()
+    except Exception as e:  # missing file counts as a failure
+        return {"ok": False, "current": None, "recorded": None, "error": str(e)}
+    return {"ok": recorded == current, "current": current, "recorded": recorded}
