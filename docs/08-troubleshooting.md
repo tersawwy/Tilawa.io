@@ -78,7 +78,7 @@ The hardware encoder is used only when ffmpeg has `h264_videotoolbox` (macOS). E
 The error ends with ffmpeg's own message. Common causes: an ffmpeg build without `libx264` (install a full build, e.g. `brew install ffmpeg`), or a very old ffmpeg (< 5).
 
 ### Text looks wrong (broken letters, missing marks)
-Make sure `arabic.font` points to `assets/fonts/ScheherazadeNew-Regular.ttf` (or `KFGQPC-Uthmanic-HAFS.otf`). Other fonts may not match the Quran.com Uthmani encoding. Don't add CSS bold/stroke to the text — it breaks this font's rendering.
+Make sure `arabic.font` points to `assets/fonts/ScheherazadeNew-Regular.ttf`. Other fonts may not match the Quran.com Uthmani encoding. Don't add CSS bold/stroke to the text — it breaks this font's rendering.
 
 ### I want real nature footage but get the animated scene
 `PEXELS_API_KEY` isn't set (or is still the placeholder). Put your real key in `.env` or `sourcing.pexels_api_key`. The log line `Background: …` tells you which background was used.

@@ -5,7 +5,7 @@ video:
   duration: 58  # seconds to clip from YouTube
 
 arabic:
-  font: "assets/fonts/ScheherazadeNew-Regular.ttf"   # SIL Scheherazade New — full Uthmani mark support (alt: KFGQPC-Uthmanic-HAFS.otf)
+  font: "assets/fonts/ScheherazadeNew-Regular.ttf"   # SIL Scheherazade New — full Uthmani mark support
   size: 90                   # word-pop base size (mushaf auto-fits, see render.text)
 
 background:

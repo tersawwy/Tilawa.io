@@ -19,7 +19,7 @@ Secrets (API keys) can go in `.env` instead of `config.yaml` — see [Environmen
 
 | Key | Default | Description |
 |---|---|---|
-| `font` | `assets/fonts/ScheherazadeNew-Regular.ttf` | Quran font (SIL Scheherazade New; supports all Uthmani marks). `KFGQPC-Uthmanic-HAFS.otf` is the mushaf-style alternative — change with care |
+| `font` | `assets/fonts/ScheherazadeNew-Regular.ttf` | Quran font (SIL Scheherazade New; supports all Uthmani marks). |
 | `size` | `90` | Base font size for the legacy `word-pop` style (the default style auto-sizes; see `render.text`) |
 
 ## `background`
