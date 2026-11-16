@@ -93,3 +93,18 @@ def test_only_recited_ayahs_are_shown_and_basmala_is_full():
 def test_unknown_surah_falls_back_to_heard_words():
     heard = [_w(4, 3)]
     assert _full_ayah_words(heard, None)[4][0]["text"] == "heard4_3"
+
+
+@pytest.mark.parametrize("args", [(1, 1, 7), (112, 2, 4), (2, 282, 282), (None, None, None)])
+def test_valid_ranges(args):
+    quran_text.validate_range(*args)
+
+
+@pytest.mark.parametrize("args", [
+    (112, None, None), (None, 1, 4), (112, 1, None),      # partial
+    (0, 1, 1), (115, 1, 1),                                # surah out of range
+    (112, 0, 4), (112, 5, 5), (112, 3, 2), (112, 1, 5),   # ayah out of range / reversed
+])
+def test_invalid_ranges(args):
+    with pytest.raises(ValueError):
+        quran_text.validate_range(*args)

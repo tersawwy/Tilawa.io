@@ -100,3 +100,23 @@ def iter_ayahs():
         ayahs = surahs[str(n)]["ayahs"]
         for a in range(1, len(ayahs) + 1):
             yield n, a, ayahs[str(a)]
+
+
+def validate_range(surah, start_ayah, end_ayah) -> None:
+    """Check the manual --surah/--start-ayah/--end-ayah override.
+
+    All three or none; surah 1-114; 1 <= start <= end <= surah length.
+    Raises ValueError with a one-line message for the user."""
+    given = [v is not None for v in (surah, start_ayah, end_ayah)]
+    if not any(given):
+        return
+    if not all(given):
+        raise ValueError("--surah, --start-ayah and --end-ayah must be given together "
+                         "(or none of them, to auto-detect).")
+    if not 1 <= surah <= SURAH_COUNT:
+        raise ValueError(f"--surah must be 1-{SURAH_COUNT}, got {surah}.")
+    n = ayah_count(surah)
+    if not 1 <= start_ayah <= n:
+        raise ValueError(f"--start-ayah must be 1-{n} for surah {surah}, got {start_ayah}.")
+    if not start_ayah <= end_ayah <= n:
+        raise ValueError(f"--end-ayah must be {start_ayah}-{n} for surah {surah}, got {end_ayah}.")

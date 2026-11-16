@@ -100,7 +100,13 @@ def parse_args():
         help="Nature footage mood for --background ambient (Pixabay/Pexels key or own clips). "
              "'auto' picks one per surah. Overrides sourcing.mood in config.yaml.",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    from modules import quran_text
+    try:
+        quran_text.validate_range(args.surah, args.start_ayah, args.end_ayah)
+    except ValueError as e:
+        parser.error(str(e))
+    return args
 
 
 def ensure_dirs():

@@ -83,7 +83,8 @@ def build_timed_words(
         print("    Warning: no speech recognised — check the audio.")
 
     # ── 2. Detect surah / ayah range ──────────────────────────
-    manual = bool(surah and start_ayah and end_ayah)
+    quran_text.validate_range(surah, start_ayah, end_ayah)
+    manual = surah is not None
     if manual:
         print(f"    Manual override: Surah {surah}, Ayahs {start_ayah}–{end_ayah}")
     else:
