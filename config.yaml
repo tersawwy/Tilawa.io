@@ -72,6 +72,8 @@ sync:
   ctc_model: "jonatasgrosman/wav2vec2-large-xlsr-53-arabic"   # listens + aligns (keeps repeats)
   asr_model: "tarteel-ai/whisper-base-ar-quran"               # surah/ayah detection text
   search_margin_ayahs: 2         # ayahs searched either side of the detected range
+  min_detect_score: 0.25         # best bigram match below this → stop, ask for --surah/--start-ayah/--end-ayah
+  min_detect_margin: 0.05        # best surah must beat the runner-up surah by this much (8 clips measured 0.15-0.54)
   min_segment_confidence: -2.5   # mean CTC log-prob below this → fall back to heard timing
   # Locator costs (higher = less likely). Defaults live in quran_align.LocateConfig.
   repeat_cost: 1.5               # jumping back to repeat (whole or partial ayah)

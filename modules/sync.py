@@ -90,7 +90,9 @@ def build_timed_words(
     else:
         print("    Auto-detecting Surah & Ayah...")
         surah, start_ayah, end_ayah = detect_ayahs(
-            " ".join(w for w, _, _ in asr_words), " ".join(w for w, _, _ in ctc_words)
+            " ".join(w for w, _, _ in asr_words), " ".join(w for w, _, _ in ctc_words),
+            min_score=float(sync_cfg.get("min_detect_score", 0.25)),
+            min_margin=float(sync_cfg.get("min_detect_margin", 0.0)),
         )
         print(f"    Detected: Surah {surah}, Ayahs {start_ayah}–{end_ayah}")
 
@@ -318,50 +320,80 @@ def get_surah_name(surah: int) -> Tuple[str, str]:
 # Surah / Ayah Auto-Detection via Character Bigram Overlap
 # ─────────────────────────────────────────────────────────────
 
-def detect_ayahs(*transcripts: str) -> Tuple[int, int, int]:
-    """
-    Find the best matching Surah/Ayah range for one or more transcriptions
-    of the same audio (e.g. Quran-Whisper and CTC); the best-scoring one wins.
-    Uses character bigram overlap — more tolerant of Tajweed phonetic variation
-    than word-level Jaccard. Searches a window of up to 15 ayahs.
-    Returns (surah_number, start_ayah, end_ayah).
-    """
+class DetectionResult(tuple):
+    """(surah, start_ayah, end_ayah) that also carries the evidence."""
+
+    score: float
+    runner_up_surah: Optional[int]
+    runner_up_score: float
+
+    @property
+    def margin(self) -> float:
+        return self.score - self.runner_up_score
+
+
+def rank_surahs(*transcripts: str) -> List[Tuple[float, int, int, int]]:
+    """Best window per surah, best first: [(score, surah, start_ayah, end_ayah)].
+
+    Character bigram overlap is more tolerant of Tajweed phonetic variation than
+    word Jaccard. Windows span up to 15 ayahs. With several transcriptions of the
+    same audio (Quran-Whisper and CTC) each surah keeps its best score."""
     quran = _load_quran_index()
     queries = [q for q in (_clean_arabic(t) for t in transcripts) if q.strip()]
-
     if not queries:
-        print("    Warning: no Arabic text recognised — check audio quality.")
-        print("    Please re-run with --surah / --start-ayah / --end-ayah.")
-        sys.exit(1)
-
-    best_score = -1.0
-    best_match = (1, 1, 1)
-
+        return []
+    best: Dict[int, Tuple[float, int, int]] = {}
     for query_str in queries:
         for surah_data in quran:
             surah_num = surah_data["number"]
             ayahs = surah_data["ayahs"]
             n = len(ayahs)
-
             for start_idx in range(n):
                 window_text = ""
                 for end_idx in range(start_idx, min(start_idx + 15, n)):
                     window_text += " " + ayahs[end_idx]["clean"]
                     score = _bigram_overlap(query_str, window_text.strip())
-                    if score > best_score:
-                        best_score = score
-                        best_match = (surah_num, ayahs[start_idx]["number"], ayahs[end_idx]["number"])
+                    if surah_num not in best or score > best[surah_num][0]:
+                        best[surah_num] = (score, ayahs[start_idx]["number"], ayahs[end_idx]["number"])
+    return sorted(((sc, sn, st, en) for sn, (sc, st, en) in best.items()), reverse=True)
 
-    print(f"    Match confidence: {best_score:.0%}")
 
-    if best_score < 0.25:
-        print(f"    Low confidence ({best_score:.2f}) — audio may be noisy or not Quranic.")
+def detect_ayahs(*transcripts: str, min_score: float = 0.25, min_margin: float = 0.0) -> DetectionResult:
+    """
+    Find the best matching Surah/Ayah range for one or more transcriptions of
+    the same audio. Returns (surah, start_ayah, end_ayah) carrying .score,
+    .runner_up_surah, .runner_up_score and .margin.
+
+    Stops (SystemExit) when the best score is below ``min_score`` or the best
+    surah beats the runner-up *surah* by less than ``min_margin``: two similar
+    passages must not be confused silently.
+    """
+    ranked = rank_surahs(*transcripts)
+    if not ranked:
+        print("    Warning: no Arabic text recognised — check audio quality.")
+        print("    Please re-run with --surah / --start-ayah / --end-ayah.")
+        sys.exit(1)
+
+    score, surah, start, end = ranked[0]
+    ru_score, ru_surah = (ranked[1][0], ranked[1][1]) if len(ranked) > 1 else (0.0, None)
+    result = DetectionResult((surah, start, end))
+    result.score, result.runner_up_surah, result.runner_up_score = score, ru_surah, ru_score
+
+    print(f"    Match confidence: {score:.0%}  (runner-up: surah {ru_surah} at {ru_score:.0%}, "
+          f"margin {result.margin:.2f})")
+    if score < min_score:
+        print(f"    Low confidence ({score:.2f}) — audio may be noisy or not Quranic.")
         print("    Re-run with --surah / --start-ayah / --end-ayah to override.")
+        sys.exit(1)
+    if result.margin < min_margin:
+        print(f"    Ambiguous: surah {surah} beats surah {ru_surah} by only {result.margin:.2f} "
+              f"(need {min_margin:.2f}).")
+        print("    Re-run with --surah / --start-ayah / --end-ayah to say which one it is.")
         sys.exit(1)
 
     # build_timed_words widens this range by sync.search_margin_ayahs; the
     # locator only emits ayahs it actually hears, so the margin is safe.
-    return best_match
+    return result
 
 
 def _bigram_overlap(a: str, b: str) -> float:
