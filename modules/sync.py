@@ -85,16 +85,20 @@ def build_timed_words(
     # ── 2. Detect surah / ayah range ──────────────────────────
     quran_text.validate_range(surah, start_ayah, end_ayah)
     manual = surah is not None
+    detection = None
     if manual:
         print(f"    Manual override: Surah {surah}, Ayahs {start_ayah}–{end_ayah}")
     else:
         print("    Auto-detecting Surah & Ayah...")
-        surah, start_ayah, end_ayah = detect_ayahs(
+        det = detect_ayahs(
             " ".join(w for w, _, _ in asr_words), " ".join(w for w, _, _ in ctc_words),
             min_score=float(sync_cfg.get("min_detect_score", 0.25)),
-            min_margin=float(sync_cfg.get("min_detect_margin", 0.0)),
+            min_margin=float(sync_cfg.get("min_detect_margin", 0.05)),
         )
+        surah, start_ayah, end_ayah = det
         print(f"    Detected: Surah {surah}, Ayahs {start_ayah}–{end_ayah}")
+        detection = {"score": round(det.score, 3), "runner_up_surah": det.runner_up_surah,
+                     "runner_up_score": round(det.runner_up_score, 3), "margin": round(det.margin, 3)}
 
     # Search space: detection is only a hint of where to look. Neighbouring
     # ayahs cost nothing here — the locator only uses text it actually hears.
@@ -135,7 +139,9 @@ def build_timed_words(
 
     # Safety net: words crammed into near-zero durations at the very end are
     # not audible (audio cut mid-word).
+    n_before_drop = len(timed_words)
     timed_words = _drop_crammed_tail(timed_words)
+    dropped_tail = n_before_drop - len(timed_words)
 
     # Display windows merge short words' text into the next entry, so they are
     # computed for word-pop only; mushaf keeps 1 entry = 1 Quran word.
@@ -150,7 +156,10 @@ def build_timed_words(
     # Persist what was recited so later stages (e.g. the upload caption)
     # work without manual --surah flags.
     recited = [w["ayah_number"] for w in timed_words if w["ayah_number"] > 0] or [start_ayah]
-    meta = {"surah": surah, "start_ayah": min(recited), "end_ayah": max(recited)}
+    meta = {"surah": surah, "start_ayah": min(recited), "end_ayah": max(recited),
+            "manual": manual, "detection": detection, "dropped_tail": dropped_tail,
+            "segments": len(segs), "heard_ctc": len(ctc_words), "heard_asr": len(asr_words),
+            "text_sha256": quran_text.checksum()}
     os.makedirs("tmp", exist_ok=True)
     with open("tmp/sync_meta.json", "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False)
@@ -255,6 +264,7 @@ def _align_segments(
                 if tx and cx >= conf - extend_tolerance:
                     seg.last, t1, times, conf = a_last, t1x, tx, cx
 
+        fallback = False
         if not times or conf < min_confidence:
             if len(seg.asr_idx) < 4:
                 print(f"    Dropping weak segment at {seg.start:.1f}s (confidence {conf:.2f}).")
@@ -266,6 +276,7 @@ def _align_segments(
             per = max(seg.end - seg.start, 0.05 * n) / n
             times = [(round(seg.start + i * per, 3), round(seg.start + (i + 1) * per, 3))
                      for i in range(n)]
+            fallback = True
         prev_end = max(prev_end, times[-1][1])
 
         seg_id = len(kept)
@@ -278,6 +289,8 @@ def _align_segments(
             entry["end"] = max(e, s + 0.05)
             entry["segment_id"] = seg_id
             entry["confidence"] = round(conf, 3)
+            if fallback:
+                entry["timing"] = "heard"   # estimated, not CTC-aligned
             timed.append(entry)
     return timed, kept
 

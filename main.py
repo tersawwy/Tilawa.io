@@ -213,6 +213,22 @@ def main():
     )
     print(f"    Timed words: {timed_words_path}\n")
 
+    # ── QA report: what was recited, how sure we are, may it be published ──
+    import json
+
+    from modules.qa import build_report, format_summary, write_report
+
+    with open(timed_words_path, encoding="utf-8") as f:
+        _timed = json.load(f)
+    with open("tmp/sync_meta.json", encoding="utf-8") as f:
+        _meta = json.load(f)
+    qa_report = build_report(_timed, _meta, config["video"].get("duration"), config.get("qa"))
+    qa_path = os.path.splitext(args.output)[0] + ".qa.json"
+    os.makedirs(os.path.dirname(qa_path) or ".", exist_ok=True)
+    write_report(qa_report, qa_path)
+    print("    " + format_summary(qa_report).replace("\n", "\n    "))
+    print(f"    QA file    : {qa_path}\n")
+
     # ── Module 3: Video Rendering ────────────────────────────────
     print(f"[3/4] Render — compositing {dims} video (style={style})...")
     from modules.renderer import render_video
@@ -235,9 +251,10 @@ def main():
         print("[4/4] Upload — skipped (--no-upload flag set)")
     elif aspect == "landscape":
         print("[4/4] Upload — skipped (landscape render; TikTok is portrait-only here)")
+    elif not qa_report["upload_allowed"]:
+        print("[4/4] Upload — REFUSED by QA gates (see report above). Fix the cause or review manually.")
     else:
         print("[4/4] Upload — posting to TikTok...")
-        import json
 
         from modules.uploader import upload_to_tiktok
         from modules.sync import get_surah_name
