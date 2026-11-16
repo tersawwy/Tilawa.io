@@ -98,9 +98,11 @@ classDiagram
 
 **`ambient` + Pexels key — nature footage** (`render_footage_bg`)
 
-- Clips from `fetch_cinematic_clips` (Pexels search over `sourcing.background_queries`), ~9 s each, looped as needed.
+- One mood per video (`--mood` / `sourcing.mood`; `auto` → `pick_mood` from the surah number). `fetch_nature_clips` keeps a persistent pool per mood and orientation in `cache/nature/<orientation>/<mood>/` (survives `clean_tmp`), tops it up to `mood_pool` clips from Pixabay (relevance order, tag check against the query, clips ≥ 10 s), then Pexels, and returns a random `clips_per_video` of them.
+- Each clip is downloaded at the lightest size that covers the frame after a centre crop without upscaling (`_covering_file`; Pexels is also queried by orientation).
+- ~11 s per clip, looped as needed.
 - Cover-scaled 6% oversize with a slow vertical drift (a cheap crop pan — full-resolution `zoompan` was ~3× slower).
-- Warm grade in one `eq` pass (slight desaturation, gamma tint); 1.5 s `xfade` dissolves between clips.
+- Warm grade in one `eq` pass (slight desaturation, gamma tint); 2.5 s `xfade` dissolves between clips.
 
 **`ambient` without a key — generative scene** (`render_generative`)
 
@@ -123,9 +125,9 @@ Performance: drawn at ½ resolution (the scene is soft by design), in parallel w
 
 Each ayah is rendered **once** as a tightly cropped transparent PNG by Chromium (HarfBuzz shapes the Uthmani script correctly; Pillow can't):
 
-- Scheherazade New font embedded as a data URI; warm ivory (`#F4EEDD`), line height 2.05, soft dark shadow plus a faint warm halo — **no fake bold** (it ruins this font).
+- Scheherazade New font embedded as a data URI; warm ivory (`#F4EEDD`), line height 2.35, `0.3em` word spacing, `text-wrap: balance` (even line lengths), soft dark shadow plus a faint warm halo — **no fake bold** (it ruins this font).
 - The ayah-end marker `۝` + Arabic-Indic number is gold (`#D8B46A`) and glued to the last word with a non-breaking span, so it never wraps onto a line alone. The basmala (ayah 0) has no marker.
-- **Auto-fit:** font size steps down from `max_size` (108) to `min_size` (64) until the block fits the text zone (44% of the height). Still too tall → the ayah is **paginated** at word boundaries into evenly sized pages; each page is shown from the time of its first word.
+- **Auto-fit:** first, the largest size from `max_size` down to `one_line_min` (44; 42 landscape) that keeps the ayah on a single line wins. Otherwise font size steps down from `max_size` (92) to `min_size` (58) until the block fits the text zone (48% of the height, 76% of the width). Landscape uses `LANDSCAPE_TEXT` (80→54 px in a 62%-wide column) — see `resolve_text`. Still too tall → the ayah is **paginated** at word boundaries into evenly sized pages; each page is shown from the time of its first word.
 - Repeated recitations reuse the same image (`_unique_ayah_words`).
 - A small surah title (`سورة الملك`) with thin gold rules is rendered the same way.
 

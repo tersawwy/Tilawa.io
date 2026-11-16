@@ -93,6 +93,13 @@ def parse_args():
         help="Output aspect ratio: 'portrait' (9:16, 1080×1920) or 'landscape' (16:9, 1920×1080). "
              "Overrides output.aspect in config.yaml.",
     )
+    parser.add_argument(
+        "--mood",
+        choices=["auto", "rain", "mountains", "sky", "ocean", "forest"],
+        default=None,
+        help="Nature footage mood for --background ambient (Pixabay/Pexels key or own clips). "
+             "'auto' picks one per surah. Overrides sourcing.mood in config.yaml.",
+    )
     return parser.parse_args()
 
 
@@ -131,6 +138,8 @@ def main():
     background = args.background or config.get("render", {}).get("background", "ambient")
     if args.duration:
         config["video"]["duration"] = args.duration
+    if args.mood:
+        config.setdefault("sourcing", {})["mood"] = args.mood
 
     # Inject resolved values back into config so downstream modules see them
     config.setdefault("render",  {})["style"]  = style
@@ -148,7 +157,8 @@ def main():
     print(f"  Duration     : {config['video']['duration']}s")
     print(f"  Style        : {style}")
     if style != "word-pop":
-        print(f"  Background   : {background}")
+        print(f"  Background   : {background}" +
+              (f" (mood={config.get('sourcing', {}).get('mood', 'auto')})" if background == "ambient" else ""))
     print(f"  Aspect       : {aspect}  ({dims})")
     print(f"  Output       : {args.output}")
     print("=" * 60 + "\n")
@@ -216,6 +226,8 @@ def main():
     # ── Module 4: TikTok Upload ──────────────────────────────────
     if args.no_upload:
         print("[4/4] Upload — skipped (--no-upload flag set)")
+    elif aspect == "landscape":
+        print("[4/4] Upload — skipped (landscape render; TikTok is portrait-only here)")
     else:
         print("[4/4] Upload — posting to TikTok...")
         import json

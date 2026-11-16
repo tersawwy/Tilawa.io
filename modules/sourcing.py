@@ -9,6 +9,7 @@ import os
 import random
 import subprocess
 from pathlib import Path
+from typing import Optional
 
 import requests
 
@@ -193,8 +194,63 @@ def fetch_cinematic_clips(config: dict, n_clips: int = 8) -> list:
     return clips
 
 
-def _pexels_fetch(api_key: str, queries: list, n: int, min_width: int, cache_dir: Path) -> list:
-    """Search Pexels and download up to n unique clips."""
+def fetch_nature_clips(config: dict, mood: str, orientation: str, W: int, n: int = 6) -> list:
+    """Calm nature clips for one mood (rain, mountains, sky...), from a
+    persistent per-mood pool in cache/nature/<orientation>/<mood>/ that
+    survives clean_tmp(). The pool is topped up from Pexels to
+    sourcing.mood_pool clips; each video uses a random n of them, so videos
+    vary without re-downloading. Returns [] when nothing is available."""
+    sc = config.get("sourcing", {}) or {}
+    moods = sc.get("moods") or {}
+    queries = list(moods.get(mood) or sc.get("background_queries") or ["nature"])
+    pool_size = max(n, int(sc.get("mood_pool", 12)))
+    cache_dir = Path("cache/nature") / orientation / mood
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    H = W * 16 // 9 if orientation == "portrait" else W * 9 // 16
+    pool = sorted(str(p.resolve()) for p in cache_dir.glob("*.mp4") if p.stat().st_size > 0)
+    pixabay_key = os.environ.get("PIXABAY_API_KEY") or sc.get("pixabay_api_key", "")
+    pexels_key = os.environ.get("PEXELS_API_KEY") or sc.get("pexels_api_key", "")
+    fetched = False
+    if len(pool) < pool_size and pixabay_key:
+        print(f"    Fetching {pool_size - len(pool)} '{mood}' clip(s) from Pixabay ({orientation})...")
+        new = _pixabay_fetch_quality(pixabay_key, queries, pool_size - len(pool), W, cache_dir,
+                                     frame=(W, H), skip={Path(p).name for p in pool})
+        pool, fetched = sorted(set(pool) | set(new)), True
+    if len(pool) < pool_size and pexels_key:
+        print(f"    Fetching {pool_size - len(pool)} '{mood}' clip(s) from Pexels ({orientation})...")
+        new = _pexels_fetch(pexels_key, queries, pool_size - len(pool), W, cache_dir,
+                            orientation=orientation, fit=True, skip={Path(p).name for p in pool})
+        pool, fetched = sorted(set(pool) | set(new)), True
+    if pool and not fetched:
+        print(f"    Nature clips cached — {len(pool)} '{mood}' clip(s) in {cache_dir}")
+    random.shuffle(pool)
+    return pool[:n]
+
+
+def _pexels_pick_file(video_files: list, min_width: int, orientation: Optional[str] = None,
+                      smallest: bool = False) -> Optional[str]:
+    """Link of the file to download: at least min_width wide (and of the
+    requested orientation, if given). smallest=True takes the lightest file
+    that still covers the frame (4K only costs download and decode time)."""
+    ok = [
+        vf for vf in video_files
+        if vf.get("width", 0) >= min_width and vf.get("file_type", "").startswith("video")
+        and (orientation is None
+             or (orientation == "portrait") == (vf.get("height", 0) > vf.get("width", 0)))
+    ]
+    if not ok:
+        return None
+    ok.sort(key=lambda x: x.get("width", 0), reverse=not smallest)
+    return ok[0]["link"]
+
+
+def _pexels_fetch(api_key: str, queries: list, n: int, min_width: int, cache_dir: Path,
+                  orientation: str = "portrait", fit: bool = False, skip=()) -> list:
+    """Search Pexels and download up to n unique clips (file names in
+    ``skip`` are already cached and not counted). fit=True takes the
+    lightest file of the requested orientation that covers min_width;
+    otherwise the largest file at least min_width wide."""
     PEXELS_VIDEO_API = "https://api.pexels.com/videos/search"
     headers = {"Authorization": api_key}
     collected = []
@@ -208,7 +264,7 @@ def _pexels_fetch(api_key: str, queries: list, n: int, min_width: int, cache_dir
             resp = requests.get(
                 PEXELS_VIDEO_API,
                 headers=headers,
-                params={"query": query, "per_page": 15, "orientation": "portrait"},
+                params={"query": query, "per_page": 15, "orientation": orientation},
                 timeout=15,
             )
             resp.raise_for_status()
@@ -219,17 +275,13 @@ def _pexels_fetch(api_key: str, queries: list, n: int, min_width: int, cache_dir
                 if len(collected) >= n:
                     break
                 vid_id = v["id"]
-                if vid_id in seen_ids:
+                out_path = cache_dir / f"pexels_{vid_id}.mp4"
+                if vid_id in seen_ids or out_path.name in skip:
                     continue
-                # Find a file meeting minimum width
-                file_url = None
-                for vf in sorted(v.get("video_files", []), key=lambda x: x.get("width", 0), reverse=True):
-                    if vf.get("width", 0) >= min_width and vf.get("file_type", "").startswith("video"):
-                        file_url = vf["link"]
-                        break
+                file_url = _pexels_pick_file(v.get("video_files", []), min_width,
+                                             orientation if fit else None, smallest=fit)
                 if not file_url:
                     continue
-                out_path = cache_dir / f"pexels_{vid_id}.mp4"
                 if not out_path.exists():
                     print(f"      Downloading Pexels clip {vid_id} ({query})...")
                     try:
@@ -245,8 +297,37 @@ def _pexels_fetch(api_key: str, queries: list, n: int, min_width: int, cache_dir
     return collected
 
 
-def _pixabay_fetch_quality(api_key: str, queries: list, n: int, min_width: int, cache_dir: Path) -> list:
-    """Search Pixabay with quality filters and download up to n clips."""
+def _covering_file(files: list, W: int, H: int) -> Optional[str]:
+    """URL of the lightest file that fills a W×H frame after a cover-crop
+    without upscaling (portrait needs a native portrait clip or ~4K
+    landscape). Files are dicts with url/width/height[/size]."""
+    ok = [f for f in files
+          if f.get("url") and f.get("width") and f.get("height")
+          and max(W / f["width"], H / f["height"]) <= 1.0]
+    if not ok:
+        return None
+    return min(ok, key=lambda f: f.get("size") or f["width"] * f["height"])["url"]
+
+
+_GENERIC_WORDS = {"aerial", "calm", "slow", "cinematic", "moody", "macro", "timelapse",
+                  "nature", "landscape", "light"}
+
+
+def _tags_match(query: str, tags: str) -> bool:
+    """True when a meaningful word of the query (singular or plural) is in
+    the clip's tags — guards against loosely related search hits."""
+    tags = tags.lower()
+    words = [w for w in query.lower().split() if len(w) >= 3 and w not in _GENERIC_WORDS]
+    return not words or any(w.rstrip("s") in tags for w in words)
+
+
+def _pixabay_fetch_quality(api_key: str, queries: list, n: int, min_width: int, cache_dir: Path,
+                           frame: Optional[tuple] = None, min_duration: int = 10, skip=()) -> list:
+    """Search Pixabay with quality filters and download up to n clips.
+    With ``frame`` = (W, H) (nature footage), each clip is downloaded at the
+    lightest size that covers the frame and clips shorter than
+    ``min_duration`` s are skipped (a looped clip visibly jumps); file names
+    in ``skip`` are already cached and not counted."""
     collected = []
     seen_ids = set()
 
@@ -263,8 +344,13 @@ def _pixabay_fetch_quality(api_key: str, queries: list, n: int, min_width: int, 
                 "safesearch": "true",
                 "order": "popular",
                 "editors_choice": "true",
-                "min_width": min_width,
             }
+            if frame is None:
+                params["min_width"] = min_width
+            else:
+                # popularity + editors' choice drift off-topic (cows for "rain
+                # on window"); Pixabay's default relevance order stays on mood
+                del params["order"], params["editors_choice"]
             resp = requests.get(PIXABAY_API_URL, params=params, timeout=15)
             resp.raise_for_status()
             hits = resp.json().get("hits", [])
@@ -281,18 +367,22 @@ def _pixabay_fetch_quality(api_key: str, queries: list, n: int, min_width: int, 
                 if len(collected) >= n:
                     break
                 vid_id = h["id"]
-                if vid_id in seen_ids:
+                out_path = cache_dir / f"pixabay_{vid_id}.mp4"
+                if vid_id in seen_ids or out_path.name in skip:
                     continue
                 videos = h.get("videos", {})
                 file_url = None
-                for quality in ("large", "medium", "small"):
-                    vdata = videos.get(quality, {})
-                    if vdata.get("url") and vdata.get("width", 0) >= min_width:
-                        file_url = vdata["url"]
-                        break
+                if frame is not None:
+                    if h.get("duration", 0) >= min_duration and _tags_match(query, h.get("tags", "")):
+                        file_url = _covering_file(list(videos.values()), *frame)
+                else:
+                    for quality in ("large", "medium", "small"):
+                        vdata = videos.get(quality, {})
+                        if vdata.get("url") and vdata.get("width", 0) >= min_width:
+                            file_url = vdata["url"]
+                            break
                 if not file_url:
                     continue
-                out_path = cache_dir / f"pixabay_{vid_id}.mp4"
                 if not out_path.exists():
                     print(f"      Downloading Pixabay clip {vid_id} ({query})...")
                     try:

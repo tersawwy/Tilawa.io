@@ -185,7 +185,7 @@ def _render_mushaf(
     import subprocess
 
     from modules.ayah_layer import (
-        build_compose_cmd, build_intervals, make_overlay, render_text_images,
+        build_compose_cmd, build_intervals, make_overlay, render_text_images, resolve_text,
     )
     from modules.backgrounds import build_background
 
@@ -194,13 +194,14 @@ def _render_mushaf(
         with open("tmp/sync_meta.json", encoding="utf-8") as f:
             surah = json.load(f).get("surah")
 
+    aspect = config.get("output", {}).get("aspect", "portrait")
     bg_path = build_background(
         background_mode, "tmp/bg.mp4", DURATION, W, H, FPS, audio_path, config,
-        video_path=video_path, surah=surah,
+        video_path=video_path, surah=surah, aspect=aspect,
         recitation_start=timed_words[0]["start"] if timed_words else None,
     )
 
-    text_cfg = config.get("render", {}).get("text", {}) or {}
+    text_cfg = resolve_text(config.get("render"), aspect)
     print("    Rendering ayah text (browser shaping)...")
     images, pages, title = render_text_images(
         _unique_ayah_words(timed_words), config["arabic"]["font"], W, H, "tmp/text",

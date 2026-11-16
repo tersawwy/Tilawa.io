@@ -26,14 +26,42 @@ from modules.backgrounds import encoder_args
 DEFAULT_TEXT = {
     "color": "#F4EEDD",        # warm ivory
     "accent": "#D8B46A",       # muted gold (ayah marker, surah title)
-    "max_size": 108,
-    "min_size": 64,
-    "line_height": 2.05,
+    "max_size": 92,
+    "min_size": 58,
+    "one_line_min": 44,        # prefer one line: shrink down to here before wrapping
+    "line_height": 2.35,
+    "word_spacing": "0.3em",   # generous gaps between words (no letter-spacing: breaks joining)
     "zone_center": 0.45,       # vertical centre of the text zone (fraction of H)
-    "zone_height": 0.44,       # max text block height (fraction of H)
-    "zone_width": 0.83,        # max text block width (fraction of W)
+    "zone_height": 0.48,       # max text block height (fraction of H)
+    "zone_width": 0.76,        # max text block width (fraction of W)
     "title_y": 0.14,           # surah title centre (fraction of H), below TikTok's top UI
 }
+
+# 16:9 overrides: a narrower column in the middle of the wide frame reads
+# calmer than a line stretched edge to edge
+LANDSCAPE_TEXT = {
+    "max_size": 80,
+    "min_size": 54,
+    "one_line_min": 42,
+    "line_height": 2.2,
+    "zone_center": 0.52,
+    "zone_height": 0.52,
+    "zone_width": 0.62,
+    "title_y": 0.12,
+}
+
+
+def resolve_text(render_cfg: Optional[dict] = None, aspect: str = "portrait") -> dict:
+    """Final text look: defaults <- landscape preset <- render.text <-
+    render.text_landscape (the last two from config.yaml)."""
+    render_cfg = render_cfg or {}
+    text = {**DEFAULT_TEXT}
+    if aspect == "landscape":
+        text.update(LANDSCAPE_TEXT)
+    text.update(render_cfg.get("text") or {})
+    if aspect == "landscape":
+        text.update(render_cfg.get("text_landscape") or {})
+    return text
 
 
 def _font_uri(font_path: str) -> str:
@@ -55,7 +83,8 @@ html, body {{ background: transparent; width: {W}px; }}
   color: {text['color']};
   text-align: center; direction: rtl;
   line-height: {text['line_height']};
-  word-spacing: 4px;
+  word-spacing: {text['word_spacing']};
+  text-wrap: balance;                 /* even line lengths, no lonely last word */
   font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
   text-shadow:
     0 1px 2px rgba(0, 0, 0, 0.35),
@@ -121,8 +150,9 @@ def render_text_images(
 ) -> Tuple[Dict[Tuple[int, int], TextImage], Dict[int, List[int]], Optional[TextImage]]:
     """Render every ayah as a cropped transparent PNG.
 
-    Font size shrinks step-wise from max_size to min_size until the ayah fits
-    the text zone; an ayah still too tall at min_size is split into pages at
+    The largest size (down to one_line_min) that keeps the ayah on a single
+    line wins; otherwise font size shrinks step-wise from max_size to min_size
+    until the wrapped ayah fits the text zone; an ayah still too tall at min_size is split into pages at
     word boundaries. Returns ({(ayah, page): image}, {ayah: [first word_index
     of each page]}, title image)."""
     from playwright.sync_api import sync_playwright
@@ -149,11 +179,18 @@ def render_text_images(
             box = page.locator("#ayah").bounding_box()
             return TextImage(path, int(round(box["width"])), int(round(box["height"])))
 
+        def one_line(html: str, px: int) -> bool:
+            # 80 = #ayah vertical padding; under 1.5 line boxes means no wrap
+            return height(html, px) < 80 + 1.5 * px * text["line_height"]
+
         sizes = list(range(text["max_size"], text["min_size"] - 1, -4))
+        line_sizes = range(text["max_size"], text.get("one_line_min", text["max_size"]) - 1, -2)
         for ayah, words in ayah_words.items():
             texts = [w["text"] for w in words]
             full = _ayah_html(texts, ayah, ayah > 0)   # basmala (0): no marker
-            px = next((s for s in sizes if height(full, s) <= max_h), None)
+            px = next((s for s in line_sizes if one_line(full, s)), None)
+            if px is None:
+                px = next((s for s in sizes if height(full, s) <= max_h), None)
             if px is not None:
                 height(full, px)
                 images[(ayah, 0)] = shoot((ayah, 0))

@@ -297,7 +297,7 @@ def render_video_bg(
 
 def render_footage_bg(
     clips: List[str], out_path: str, duration: float, W: int, H: int, fps: int,
-    seg: float = 9.0, xfade: float = 1.5, brightness: float = -0.06, saturation: float = 0.85,
+    seg: float = 11.0, xfade: float = 2.5, brightness: float = -0.12, saturation: float = 0.8,
 ) -> str:
     """Chain clips (looping the list as needed) with slow dissolves, each
     with a gentle drift and a soft warm grade (the vignette/scrim in the
@@ -336,10 +336,27 @@ def render_footage_bg(
 # Dispatcher
 # ─────────────────────────────────────────────────────────────
 
+def pick_mood(mood: str, moods: List[str], surah: Optional[int]) -> str:
+    """'auto' picks a nature mood from the surah number (same idea as
+    pick_theme): one cohesive vibe per video, stable for a given surah."""
+    if mood in moods or not moods:
+        return mood
+    names = sorted(moods)
+    return names[(surah or 0) % len(names)]
+
+
+def _has_local_clips(sc: dict, aspect: str) -> bool:
+    """Clips dropped by hand into cache/nature/<aspect>/<mood>/ work without any key."""
+    root = os.path.join("cache", "nature", aspect)
+    return any(os.path.isdir(os.path.join(root, m)) and
+               any(f.endswith(".mp4") for f in os.listdir(os.path.join(root, m)))
+               for m in (sc.get("moods") or {}))
+
+
 def build_background(
     mode: str, out_path: str, duration: float, W: int, H: int, fps: int,
     audio_path: str, config: dict, video_path: Optional[str] = None, surah: Optional[int] = None,
-    recitation_start: Optional[float] = None,
+    recitation_start: Optional[float] = None, aspect: str = "portrait",
 ) -> str:
     """Produce tmp/bg.mp4 for the chosen mode ('video' or 'ambient')."""
     bg_cfg = config.get("background", {}) or {}
@@ -359,16 +376,17 @@ def build_background(
         )
 
     sc = config.get("sourcing", {}) or {}
-    pexels_key = os.environ.get("PEXELS_API_KEY") or sc.get("pexels_api_key", "")
-    if pexels_key:
-        from modules.sourcing import fetch_cinematic_clips
+    if (os.environ.get("PIXABAY_API_KEY") or sc.get("pixabay_api_key")
+            or os.environ.get("PEXELS_API_KEY") or sc.get("pexels_api_key")
+            or _has_local_clips(sc, aspect)):
+        from modules.sourcing import fetch_nature_clips
 
-        clips = [c for c in fetch_cinematic_clips(config, n_clips=sc.get("clips_per_video", 6))
-                 if "fallback_" not in os.path.basename(c)]
+        mood = pick_mood(sc.get("mood", "auto"), list((sc.get("moods") or {}).keys()), surah)
+        clips = fetch_nature_clips(config, mood, aspect, W, n=sc.get("clips_per_video", 6))
         if clips:
-            print(f"    Background: nature footage ({len(clips)} clip(s)), slow dissolves")
+            print(f"    Background: nature footage (mood={mood}, {len(clips)} clip(s)), slow dissolves")
             return render_footage_bg(clips, out_path, duration, W, H, fps)
-        print("    Pexels returned no clips — using the generative scene.")
+        print("    No nature clips available — using the generative scene.")
 
     theme = pick_theme(config.get("render", {}).get("theme", "auto"), surah)
     print(f"    Background: generative scene (theme={theme})")

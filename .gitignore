@@ -1,4 +1,5 @@
 tmp/
+cache/
 output/
 cookies/
 __pycache__/

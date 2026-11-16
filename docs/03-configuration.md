@@ -33,15 +33,18 @@ Secrets (API keys) can go in `.env` instead of `config.yaml` — see [Environmen
 
 ## `sourcing`
 
-Used for the Pexels footage background and the `word-pop` B-roll.
+Used for the nature footage background (Pixabay, then Pexels) and the `word-pop` B-roll.
 
 | Key | Default | Description |
 |---|---|---|
 | `pexels_api_key` | `""` | Pexels key. Prefer `PEXELS_API_KEY` in `.env` |
-| `pixabay_api_key` | `""` | Pixabay key (word-pop B-roll fallback only). Prefer `PIXABAY_API_KEY` |
+| `pixabay_api_key` | `""` | Pixabay key — first source for nature footage, plus word-pop B-roll. Prefer `PIXABAY_API_KEY` |
 | `background_queries` | forest, ocean, mountains, rain, desert, river | Search terms for stock footage |
-| `clips_per_video` | `8` | How many clips to fetch |
-| `min_clip_width` | `1920` | Minimum source clip width (quality filter) |
+| `clips_per_video` | `6` | How many clips are dissolved together in one video |
+| `min_clip_width` | `1920` | Minimum source clip width (word-pop B-roll only; nature footage just has to cover the output frame) |
+| `mood` | `auto` | Nature mood for `--background ambient`: a key of `moods`, or `auto` (picked from the surah number). **Overridden by `--mood`** |
+| `mood_pool` | `12` | Clips cached per mood in `cache/nature/<orientation>/<mood>/` |
+| `moods` | rain, mountains, sky, ocean, forest | Search terms per mood (a clip is kept only if a query word appears in its Pixabay tags) — add your own mood by adding a key |
 
 ## `output`
 
@@ -63,10 +66,17 @@ Used for the Pexels footage background and the `word-pop` B-roll.
 |---|---|---|
 | `color` | `#F4EEDD` | Ayah text colour (warm ivory) |
 | `accent` | `#D8B46A` | Ayah marker and surah title colour (muted gold) |
-| `max_size` | `108` | Largest font size (px). Short ayahs use this |
-| `min_size` | `64` | Smallest font size. Ayahs that don't fit even at this size are split into pages |
+| `max_size` | `92` | Largest font size (px). Short ayahs use this |
+| `min_size` | `58` | Smallest font size. Ayahs that don't fit even at this size are split into pages |
+| `one_line_min` | `44` | Ayahs that fit on one line at any size down to this stay on one line (largest such size wins); longer ones wrap |
+| `word_spacing` | `0.3em` | Gap between words |
+| `line_height` | `2.35` | Line spacing |
 
-Advanced layout values (text zone position/size, title position, line height) have sensible defaults in `DEFAULT_TEXT` in [`modules/ayah_layer.py`](../modules/ayah_layer.py) and can also be set under `render.text`: `zone_center`, `zone_height`, `zone_width`, `title_y`, `line_height`.
+Advanced layout values (text zone position/size, title position) have sensible defaults in `DEFAULT_TEXT` in [`modules/ayah_layer.py`](../modules/ayah_layer.py) and can also be set under `render.text`: `zone_center`, `zone_height`, `zone_width`, `title_y`.
+
+### `render.text_landscape`
+
+Extra overrides applied only with `--aspect landscape`, on top of the `LANDSCAPE_TEXT` preset (narrower 62% column, max 80 px, title at 12%). Merge order: `DEFAULT_TEXT` → `LANDSCAPE_TEXT` → `render.text` → `render.text_landscape`.
 
 ### `render.word_pop` (legacy style)
 
@@ -110,8 +120,8 @@ Other locator parameters (all fields of `LocateConfig` in [`modules/quran_align.
 
 | Variable | Used for |
 |---|---|
-| `PEXELS_API_KEY` | Real nature footage for `--background ambient` (and word-pop B-roll) |
-| `PIXABAY_API_KEY` | Word-pop B-roll fallback |
+| `PIXABAY_API_KEY` | Nature footage for `--background ambient` (first choice) and word-pop B-roll |
+| `PEXELS_API_KEY` | Second nature-footage source (Pexels paused new keys in Oct 2026) |
 
 Hugging Face model downloads use the standard `HF_HOME` / `HF_HUB_CACHE` variables if you want the ~1.8 GB of models somewhere other than `~/.cache/huggingface`.
 

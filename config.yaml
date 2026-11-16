@@ -16,7 +16,7 @@ background:
 
 sourcing:
   pexels_api_key: ""                # or PEXELS_API_KEY in .env / environment (nature footage)
-  pixabay_api_key: ""               # or PIXABAY_API_KEY (word-pop B-roll fallback only)
+  pixabay_api_key: ""               # or PIXABAY_API_KEY in .env — nature footage (first choice) + word-pop B-roll
   background_queries:
     - "cinematic forest path"
     - "ocean waves moody"
@@ -24,8 +24,19 @@ sourcing:
     - "rain on leaves macro"
     - "desert landscape golden"
     - "river flowing nature"
-  clips_per_video: 8
-  min_clip_width: 1920
+  clips_per_video: 6               # clips dissolved together in one video
+  min_clip_width: 1920             # word-pop B-roll only
+  # Nature footage for --background ambient: PIXABAY_API_KEY (then PEXELS_API_KEY),
+  # or your own .mp4s dropped into cache/nature/<portrait|landscape>/<mood>/.
+  # One mood per video; "auto" picks one per surah (stable for that surah).
+  mood: "auto"                     # auto / rain / mountains / sky / ocean / forest  (CLI: --mood)
+  mood_pool: 12                    # clips cached per mood in cache/nature/<orientation>/<mood>/
+  moods:
+    rain:      ["rain on window", "rain forest", "rain drops leaves"]
+    mountains: ["mountains fog", "mountain clouds aerial", "misty valley"]
+    sky:       ["clouds timelapse", "sunset sky clouds", "starry night sky"]
+    ocean:     ["calm ocean waves", "sea sunset", "waves shore slow"]
+    forest:    ["forest sunlight", "forest river", "misty forest"]
 
 output:
   aspect: "portrait"         # "portrait" (9:16, 1080×1920) or "landscape" (16:9, 1920×1080)
@@ -35,10 +46,16 @@ render:
   background: "ambient"      # mushaf: "ambient" (Pexels footage if key set, else generative) or "video" (the YouTube video, softly blurred)
   theme: "auto"              # generative scene: night / dawn / emerald / auto (picked per surah)
   text:                      # mushaf ayah text (defaults in modules/ayah_layer.py)
-    color: "#F4EEDD"         # warm ivory
+    color: "#FFFFFF"         # warm ivory
     accent: "#D8B46A"        # muted gold — ayah marker + surah title
-    max_size: 108            # font shrinks from here...
-    min_size: 64             # ...to here, then long ayahs split into pages
+    max_size: 92             # font shrinks from here...
+    min_size: 58             # ...to here, then long ayahs split into pages
+    one_line_min: 44         # short ayahs: shrink down to here to stay on one line before wrapping
+    word_spacing: "0.3em"    # gap between words
+    line_height: 2.35
+  # text_landscape:          # extra overrides for --aspect landscape (preset in ayah_layer.LANDSCAPE_TEXT)
+  #   zone_width: 0.62
+  #   max_size: 80
   word_pop:
     fade_duration: 0.08      # seconds to fade in/out each word
     word_y_ratio_portrait: 0.45    # vertical center as fraction of H (portrait)
