@@ -166,6 +166,32 @@ def render_video(
     return os.path.abspath(output_path)
 
 
+def _run_ffmpeg_with_progress(cmd: List[str], duration: float) -> None:
+    """Run an ffmpeg command, emitting render progress events (TILAWA_EVENTS=1)."""
+    import subprocess
+    import tempfile
+
+    from modules.events import emit
+
+    cmd = [cmd[0], "-progress", "pipe:1", "-nostats"] + cmd[1:]
+    with tempfile.TemporaryFile("w+") as err:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err, text=True)
+        last = -1
+        for line in proc.stdout:
+            if line.startswith("out_time_ms="):
+                try:
+                    pct = min(99, int(float(line.split("=")[1]) / 1e6 / max(duration, 0.1) * 100))
+                except ValueError:
+                    continue
+                if pct != last:
+                    last = pct
+                    emit("progress", stage="render", pct=pct, detail="compose")
+        proc.wait()
+        if proc.returncode != 0:
+            err.seek(0)
+            raise RuntimeError(f"ffmpeg compose failed:\n{err.read()[-2000:]}")
+
+
 def _surah_title(surah) -> str:
     if not surah:
         return ""
@@ -215,9 +241,7 @@ def _render_mushaf(
         bg_path, overlay, audio_path, images, intervals, title, output_path,
         W, H, FPS, DURATION, text=text_cfg,
     )
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise RuntimeError(f"ffmpeg compose failed:\n{result.stderr[-2000:]}")
+    _run_ffmpeg_with_progress(cmd, DURATION)
     return os.path.abspath(output_path)
 
 

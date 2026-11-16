@@ -94,3 +94,19 @@ def test_summary_mentions_refusal():
     text = format_summary(build_report([], META))
     assert "REFUSED" in text and "no_words" in text
     assert "Upload: allowed" in format_summary(build_report(clean(), META))
+
+
+def test_strip_has_one_entry_per_ayah_run_and_marks_repeats():
+    words = ayah(1, 0, seg=0) + ayah(2, 3, seg=0) + ayah(2, 8, seg=1) + ayah(3, 12, seg=1)
+    strip = build_report(words, META)["strip"]
+    assert [(s["ref"], s["repeat"]) for s in strip] == [
+        ("112:1", False), ("112:2", False), ("112:2", True), ("112:3", False)]
+    assert all(s["end_s"] > s["start_s"] for s in strip)
+
+
+def test_issues_carry_a_timestamp():
+    words = ayah(1, 0) + ayah(2, 3, n=1) + ayah(3, 6) + ayah(4, 9)
+    r = build_report(words, META)
+    assert r["warnings"][0]["t_s"] == 3.0                      # partial ayah 2 starts at 3.0
+    r = build_report(ayah(1, 0, timing="heard") + ayah(2, 3), META)
+    assert r["gates"][0]["t_s"] == 0.0

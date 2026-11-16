@@ -6,6 +6,9 @@ import { Layout } from "./components/Layout";
 import { JobsProvider } from "./lib/jobs";
 import { NewVideo } from "./screens/NewVideo";
 import { SettingsScreen } from "./screens/Settings";
+import { FirstRun } from "./screens/FirstRun";
+import { JobScreen } from "./screens/JobScreen";
+import { Jobs } from "./screens/Jobs";
 
 const router = createBrowserRouter([
   {
@@ -13,8 +16,11 @@ const router = createBrowserRouter([
     children: [
       { path: "/", element: <NewVideo /> },
       { path: "/settings", element: <SettingsScreen /> },
+      { path: "/jobs", element: <Jobs /> },
+      { path: "/job/:id", element: <JobScreen /> },
     ],
   },
+  { path: "/setup", element: <FirstRun /> },
 ]);
 
 createRoot(document.getElementById("root")!).render(

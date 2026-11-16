@@ -12,7 +12,11 @@ Optional overrides:
 
 import argparse
 import os
+import sys
+
 import yaml
+
+from modules.events import emit
 
 
 def load_config(path: str = "config.yaml") -> dict:
@@ -131,7 +135,7 @@ def clean_tmp():
             os.remove(path)
 
 
-def main():
+def run():
     args = parse_args()
     load_dotenv()
     config = load_config(args.config)
@@ -171,6 +175,7 @@ def main():
 
     # ── Module 1: Sourcing ──────────────────────────────────────
     print("[1/4] Sourcing — downloading audio (and video/B-roll if needed)...")
+    emit("stage", id="source", state="start")
     from modules.sourcing import download_audio, download_video, fetch_cinematic_clips
 
     audio_path = download_audio(
@@ -197,9 +202,11 @@ def main():
     # ambient backgrounds are built at render time (they follow the audio)
 
     print(f"    Audio      : {audio_path}\n")
+    emit("stage", id="source", state="done")
 
     # ── Module 2: Text & Synchronization ────────────────────────
     print("[2/4] Sync — transcribing & aligning Quranic text...")
+    emit("stage", id="sync", state="start")
     from modules.sync import build_timed_words
 
     timed_words_path = build_timed_words(
@@ -212,6 +219,7 @@ def main():
         word_pop=(style == "word-pop"),
     )
     print(f"    Timed words: {timed_words_path}\n")
+    emit("stage", id="sync", state="done")
 
     # ── QA report: what was recited, how sure we are, may it be published ──
     import json
@@ -229,8 +237,21 @@ def main():
     print("    " + format_summary(qa_report).replace("\n", "\n    "))
     print(f"    QA file    : {qa_path}\n")
 
+    det = _meta.get("detection") or {}
+    emit("detected", surah=_meta["surah"], ayah_start=_meta["start_ayah"], ayah_end=_meta["end_ayah"],
+         manual=bool(_meta.get("manual")), confidence=det.get("score"), margin=det.get("margin"),
+         candidates=([{"surah": _meta["surah"], "score": det["score"]},
+                      {"surah": det.get("runner_up_surah"), "score": det.get("runner_up_score")}] if det else []))
+    emit("segments", segments=[{"ref": r["ref"], "start_s": r["start_s"], "end_s": r["end_s"], "repeat": r["repeat"]}
+                               for r in qa_report["strip"]])
+    for g in qa_report["gates"]:
+        emit("issue", level="blocking", code=g["gate"], t_s=g.get("t_s"), message=g["message"])
+    for w in qa_report["warnings"]:
+        emit("issue", level="warning", code=w["warning"], t_s=w.get("t_s"), message=w["message"])
+
     # ── Module 3: Video Rendering ────────────────────────────────
     print(f"[3/4] Render — compositing {dims} video (style={style})...")
+    emit("stage", id="render", state="start")
     from modules.renderer import render_video
 
     output_path = render_video(
@@ -245,6 +266,9 @@ def main():
         video_path=video_path,
     )
     print(f"    Output     : {output_path}\n")
+    emit("stage", id="render", state="done")
+    emit("done", mp4=output_path, qa_json=qa_path, duration_s=config["video"].get("duration"),
+         size_bytes=os.path.getsize(output_path))
 
     # ── Module 4: TikTok Upload ──────────────────────────────────
     if args.no_upload:
@@ -286,6 +310,37 @@ def main():
     print("=" * 60)
     print("  Done! Video saved to:", output_path)
     print("=" * 60 + "\n")
+
+
+def classify_error(exc: BaseException) -> dict:
+    """Map an exception to the small set of error codes a front-end can explain."""
+    text = f"{type(exc).__name__}: {exc}".lower()
+    if isinstance(exc, OSError) and getattr(exc, "errno", None) == 28 or "no space left" in text:
+        import shutil
+        free = shutil.disk_usage(".").free
+        return {"code": "disk_full", "free_bytes": free, "need_bytes": None}
+    if "private video" in text or "sign in" in text or "not available in your country" in text \
+            or "video unavailable" in text or "this video is" in text:
+        return {"code": "private_video"}
+    if "unsupported url" in text or "is not a valid url" in text or "invalid url" in text:
+        return {"code": "bad_url"}
+    if any(k in text for k in ("name resolution", "connection", "network is unreachable", "timed out", "max retries")):
+        return {"code": "no_network"}
+    return {"code": "unknown"}
+
+
+def main():
+    try:
+        run()
+    except SystemExit:
+        raise
+    except Exception as e:  # noqa: BLE001 — report, then fail loudly
+        import traceback
+
+        info = classify_error(e)
+        emit("error", message=str(e)[:500], **info)
+        traceback.print_exc()
+        sys.exit(1)
 
 
 if __name__ == "__main__":
