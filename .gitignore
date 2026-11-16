@@ -13,3 +13,5 @@ implementation_plan.md
 PROJECT_MEMORY.md
 .claude/
 .DS_Store
+node_modules/
+*.tsbuildinfo
