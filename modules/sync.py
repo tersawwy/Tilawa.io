@@ -143,6 +143,22 @@ def build_timed_words(
     timed_words = _drop_crammed_tail(timed_words)
     dropped_tail = n_before_drop - len(timed_words)
 
+    # The held last sound of an ayah can be heard as the first word of the next
+    # one; showing a whole wrong ayah for a second is worse than dropping it.
+    dropped_fragment = 0
+    if sync_cfg.get("drop_tail_fragment", True):
+        n_before = len(timed_words)
+        timed_words = _drop_tail_fragment(timed_words, surah)
+        dropped_fragment = n_before - len(timed_words)
+
+    # A long opening madd can be heard by the CTC model only at its end, which
+    # puts the first word seconds late; start it where the sound starts.
+    timed_words, snapped = _snap_leading_edge(
+        timed_words, utts, [s for _, s, _ in ctc_words],
+        min_gap=float(sync_cfg.get("snap_min_gap", 0.5)),
+        max_snap=float(sync_cfg.get("snap_max", 3.0)),
+    )
+
     # Display windows merge short words' text into the next entry, so they are
     # computed for word-pop only; mushaf keeps 1 entry = 1 Quran word.
     if word_pop:
@@ -157,7 +173,8 @@ def build_timed_words(
     # work without manual --surah flags.
     recited = [w["ayah_number"] for w in timed_words if w["ayah_number"] > 0] or [start_ayah]
     meta = {"surah": surah, "start_ayah": min(recited), "end_ayah": max(recited),
-            "manual": manual, "detection": detection, "dropped_tail": dropped_tail,
+            "manual": manual, "detection": detection, "dropped_tail": dropped_tail, "dropped_tail_fragment": dropped_fragment,
+            "leading_edge_snapped_sec": snapped,
             "segments": len(segs), "heard_ctc": len(ctc_words), "heard_asr": len(asr_words),
             "text_sha256": quran_text.checksum()}
     os.makedirs("tmp", exist_ok=True)
@@ -503,6 +520,66 @@ def _drop_crammed_tail(timed_words: List[dict], min_duration: float = 0.12) -> L
     if dropped:
         print(f"    Dropped {dropped} crammed inaudible word(s) at the tail.")
     return words
+
+
+def _drop_tail_fragment(timed_words: List[dict], surah: int,
+                        max_words: int = 2, max_sec: float = 1.6, max_gap: float = 0.3) -> List[dict]:
+    """Drop a trailing run of the first 1-2 words of an ayah that starts right
+    after the previous word (≤ max_gap) and lasts ≤ max_sec: the held final
+    sound of the previous ayah mislabelled as the next ayah's opening."""
+    real = [w for w in timed_words if w["ayah_number"] > 0]
+    if len(real) < 2 or not surah:
+        return timed_words
+    last_ayah = real[-1]["ayah_number"]
+    tail = [w for w in timed_words if w["ayah_number"] == last_ayah]
+    before = [w for w in timed_words if w["ayah_number"] != last_ayah]
+    if not before or timed_words[-len(tail):] != tail:
+        return timed_words                      # last ayah is not one trailing run
+    total = len(quran_text.ayah_words(int(surah), last_ayah))
+    dur = tail[-1]["end"] - tail[0]["start"]
+    contiguous = tail[0]["start"] - before[-1]["end"] <= max_gap
+    if (len(tail) <= max_words and len(tail) < total and tail[0]["word_index"] == 0
+            and dur <= max_sec and contiguous and before[-1]["ayah_number"] != last_ayah):
+        print(f"    Dropped {len(tail)} word(s) of ayah {last_ayah} at the tail "
+              f"({dur:.1f}s): likely the held final sound of the previous ayah.")
+        return before
+    return timed_words
+
+
+def _snap_leading_edge(timed_words: List[dict], utterances: List[Tuple[float, float]],
+                       ctc_starts: List[float], min_gap: float = 0.5,
+                       max_snap: float = 3.0, max_fragments: int = 2,
+                       onset_tol: float = 0.5) -> Tuple[List[dict], float]:
+    """Start the first word where its sound starts when the aligner put it late.
+
+    A long opening vowel is often heard by the CTC model in pieces, and forced
+    alignment then starts the word at a later piece. If the first word begins
+    ≥ min_gap after the first utterance's onset and at most ``max_fragments``
+    CTC fragments were heard before it, all starting within ``onset_tol`` of
+    the onset (i.e. its own opening, not talk before the recitation), move it
+    to the earliest such fragment (or the onset when none was heard).
+
+    Only exact CTC word times count (Whisper times are estimates); with no CTC
+    words at all nothing is changed. Returns (words, seconds moved)."""
+    if not timed_words or not utterances or not ctc_starts:
+        return timed_words, 0.0
+    first = timed_words[0]
+    onset = utterances[0][0]
+    gap = first["start"] - onset
+    if gap < min_gap or gap > max_snap:
+        return timed_words, 0.0
+    pre = sorted(s for s in ctc_starts if s < first["start"] - 0.05)
+    if len(pre) > max_fragments or (pre and pre[0] - onset > onset_tol):
+        return timed_words, 0.0                  # speech before the recitation: leave it
+    target = max(onset, pre[0]) if pre else onset
+    moved = first["start"] - target
+    if moved < min_gap:
+        return timed_words, 0.0
+    first = dict(first)
+    first["start"] = round(target, 3)
+    first["start_snapped"] = True
+    print(f"    First word moved {moved:.2f}s earlier (opening sound heard from {target:.2f}s).")
+    return [first] + timed_words[1:], round(moved, 3)
 
 
 def _compute_display_windows(timed_words: List[dict], min_word_display: float = 0.18) -> List[dict]:
