@@ -99,10 +99,17 @@ def parse_args():
     )
     parser.add_argument(
         "--mood",
-        choices=["auto", "rain", "mountains", "sky", "ocean", "forest"],
         default=None,
-        help="Nature footage mood for --background ambient (Pixabay/Pexels key or own clips). "
-             "'auto' picks one per surah. Overrides sourcing.mood in config.yaml.",
+        help="Nature footage mood for --background ambient (Pixabay/Pexels key or own clips): "
+             "'auto' or any mood in sourcing.moods of config.yaml (rain, mountains, sky, ocean, forest, "
+             "desert, waterfall, snow, stars, garden, sunrise). 'auto' picks one per surah. "
+             "Overrides sourcing.mood in config.yaml.",
+    )
+    parser.add_argument(
+        "--text-theme",
+        default=None,
+        help="Ayah text look: classic (default), ivory, gold, nightblue, softcontrast, or one you add under "
+             "render.text_themes in config.yaml. Overrides render.text_theme.",
     )
     args = parser.parse_args()
     from modules import quran_text
@@ -149,7 +156,17 @@ def run():
     if args.duration:
         config["video"]["duration"] = args.duration
     if args.mood:
+        moods = list((config.get("sourcing", {}).get("moods") or {}).keys())
+        if args.mood != "auto" and args.mood not in moods:
+            sys.exit(f"main.py: error: unknown --mood '{args.mood}'. Choose auto or one of: {', '.join(sorted(moods))}.")
         config.setdefault("sourcing", {})["mood"] = args.mood
+    if args.text_theme:
+        from modules.ayah_layer import available_text_themes
+
+        themes = available_text_themes(config.get("render"))
+        if args.text_theme not in themes:
+            sys.exit(f"main.py: error: unknown --text-theme '{args.text_theme}'. Choose one of: {', '.join(themes)}.")
+        config.setdefault("render", {})["text_theme"] = args.text_theme
 
     # Inject resolved values back into config so downstream modules see them
     config.setdefault("render",  {})["style"]  = style

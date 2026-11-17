@@ -7,11 +7,12 @@ import json
 import os
 from copy import deepcopy
 
+from . import looks
 from .paths import APP_SUPPORT, DEFAULT_OUTPUT, SETTINGS_FILE
 
 DEFAULTS = {
     "output_dir": str(DEFAULT_OUTPUT),
-    "look": {"style": "Mushaf", "aspect": "Portrait", "background": "Nature footage", "mood": "Auto"},
+    "look": {"style": "Mushaf", "aspect": "Portrait", "background": "Nature footage", "mood": "Auto", "text_theme": "Classic"},
     "tiktok_enabled": False,
     "keys": {"footage_pixabay": "", "footage_pexels": ""},
     "accepted_notice": False,
@@ -20,7 +21,8 @@ LOOK_CHOICES = {
     "style": {"Mushaf", "Word-pop"},
     "aspect": {"Portrait", "Landscape"},
     "background": {"Nature footage", "Source video, blurred"},
-    "mood": {"Auto", "Rain", "Mountains", "Sky", "Ocean", "Forest"},
+    "mood": {"Auto", *looks.moods()},                       # from config.yaml sourcing.moods
+    "text_theme": {t["label"] for t in looks.text_themes()},  # from ayah_layer.TEXT_THEMES (+ config)
 }
 
 

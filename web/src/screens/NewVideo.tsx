@@ -6,7 +6,7 @@ import { checkRange } from "../lib/surah";
 import { setupBlocker, useSetup } from "../lib/setup";
 import { useJobs } from "../lib/jobs";
 import { looksLikeYouTube } from "../lib/youtube";
-import type { AspectOpt, BackgroundOpt, Look, MoodOpt, StyleOpt, SurahInfo } from "../lib/types";
+import type { AspectOpt, BackgroundOpt, Look, LookChoices, MoodOpt, StyleOpt, SurahInfo, TextThemeOpt } from "../lib/types";
 import { Btn, Kbd } from "../components/Btn";
 import { Field, Input } from "../components/Field";
 import { Icon } from "../components/Icon";
@@ -15,8 +15,9 @@ import { SegmentedControl } from "../components/SegmentedControl";
 import { SurahPicker } from "../components/SurahPicker";
 import { TopBar } from "../components/TopBar";
 
-const MOODS = ["Auto", "Rain", "Mountains", "Sky", "Ocean", "Forest"] as const;
-const DEFAULT_LOOK: Look = { style: "Mushaf", aspect: "Portrait", background: "Nature footage", mood: "Auto" };
+const FALLBACK_MOODS = ["Auto", "Rain", "Mountains", "Sky", "Ocean", "Forest"];
+const FALLBACK_THEMES = [{ id: "classic", label: "Classic", color: "#FFFFFF", accent: "#D8B46A" }];
+const DEFAULT_LOOK: Look = { style: "Mushaf", aspect: "Portrait", background: "Nature footage", mood: "Auto", text_theme: "Classic" };
 
 export function NewVideo() {
   const nav = useNavigate();
@@ -39,11 +40,12 @@ export function NewVideo() {
 
   // Look
   const [look, setLook] = useState<Look>(DEFAULT_LOOK);
+  const [choices, setChoices] = useState<LookChoices | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Saved default look
-  useEffect(() => { api.settings().then((s) => setLook(s.look)).catch(() => {}); }, []);
+  useEffect(() => { api.settings().then((s) => setLook(s.look)).catch(() => {}); api.looks().then(setChoices).catch(() => {}); }, []);
   useEffect(() => { if (surahOpen && surahs.length === 0) api.surahs().then(setSurahs).catch(() => {}); }, [surahOpen, surahs.length]);
 
   // Check the link once it looks right (debounced)
@@ -109,8 +111,12 @@ export function NewVideo() {
   }, []);
 
   const setL = <K extends keyof Look>(k: K, v: Look[K]) => setLook((l) => ({ ...l, [k]: v }));
+  const themes = choices?.text_themes ?? FALLBACK_THEMES;
+  const theme = themes.find((t) => t.label === look.text_theme) ?? themes[0];
+  const suggestSoft = look.background === "Nature footage" && (choices?.bright_moods ?? []).includes(look.mood)
+    && look.text_theme !== "Soft Contrast" && themes.some((t) => t.label === "Soft Contrast");
   const footageTag = look.background === "Nature footage" ? `Footage · ${look.mood}` : "Source video";
-  const previewNote = `${look.aspect} · ${look.style} · ${look.background === "Nature footage" ? `Nature footage, ${look.mood}` : "Source video, blurred"}`;
+  const previewNote = `${look.aspect} · ${look.style} · ${look.background === "Nature footage" ? `Nature footage, ${look.mood}` : "Source video, blurred"} · ${look.text_theme}`;
 
   return (
     <>
@@ -192,8 +198,13 @@ export function NewVideo() {
               <SegmentedControl<BackgroundOpt> label="Background" options={["Nature footage", "Source video, blurred"]} value={look.background} onChange={(v) => setL("background", v)} />
             </Field>
             {look.background === "Nature footage" && (
-              <Field label="Mood"><SegmentedControl<MoodOpt> label="Mood" options={MOODS} value={look.mood} onChange={(v) => setL("mood", v)} /></Field>
+              <Field label="Mood"><SegmentedControl<MoodOpt> label="Mood" options={choices?.moods ?? FALLBACK_MOODS} value={look.mood} onChange={(v) => setL("mood", v)} /></Field>
             )}
+            <Field label="Text Theme"
+              hint={suggestSoft ? `${look.mood} footage is bright. Soft Contrast keeps the ayah easy to read.` : undefined} hintIcon="info">
+              <SegmentedControl<TextThemeOpt> label="Text Theme" options={themes.map((t) => t.label)} value={look.text_theme} onChange={(v) => setL("text_theme", v)} />
+            </Field>
+            {suggestSoft && <div><Btn kind="sm" onClick={() => setL("text_theme", "Soft Contrast")}>Use Soft Contrast</Btn></div>}
             <div className="fl">
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <label className="lbl" htmlFor="credit">Credit line</label><span className="tag">Not available yet</span>
@@ -212,7 +223,7 @@ export function NewVideo() {
 
         <div style={{ flex: "0 0 auto", display: "flex", flexDirection: "column", gap: 10 }}>
           <span className="lbl">Preview</span>
-          <Player time="0:00" total={length.startsWith("0") ? `0:${length.slice(3)}` : length} tag={footageTag} pop={look.style === "Word-pop"} landscape={look.aspect === "Landscape"} />
+          <Player time="0:00" total={length.startsWith("0") ? `0:${length.slice(3)}` : length} tag={footageTag} pop={look.style === "Word-pop"} landscape={look.aspect === "Landscape"} ink={theme.color} accent={theme.accent} />
           <div className="s12 t2">{previewNote}</div>
         </div>
       </div>

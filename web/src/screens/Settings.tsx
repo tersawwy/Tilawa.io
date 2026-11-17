@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { fmtBytes } from "../lib/format";
 import { useSetup } from "../lib/setup";
-import type { AspectOpt, BackgroundOpt, Settings, StyleOpt } from "../lib/types";
+import type { AspectOpt, BackgroundOpt, LookChoices, Settings, StyleOpt, TextThemeOpt } from "../lib/types";
 import { Btn } from "../components/Btn";
 import { Field, Input } from "../components/Field";
 import { Icon } from "../components/Icon";
@@ -27,6 +27,8 @@ export function SettingsScreen() {
   const [edited, setEdited] = useState<{ footage_pixabay?: string; footage_pexels?: string }>({});
   const [saved, setSaved] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [checking, setChecking] = useState(false);
+  const [choices, setChoices] = useState<LookChoices | null>(null);
+  useEffect(() => { api.looks().then(setChoices).catch(() => {}); }, []);
   const loaded = useRef(false);
   const lastSaved = useRef<string>("");
   const snapshot = (x: Settings, e: typeof edited) => JSON.stringify([x.output_dir, x.look, x.tiktok_enabled, e]);
@@ -105,6 +107,10 @@ export function SettingsScreen() {
             <Field label="Style"><SegmentedControl<StyleOpt> label="Default style" options={["Mushaf", "Word-pop"]} value={s.look.style} onChange={(v) => setS({ ...s, look: { ...s.look, style: v } })} /></Field>
             <Field label="Aspect"><SegmentedControl<AspectOpt> label="Default aspect" options={["Portrait", "Landscape"]} value={s.look.aspect} onChange={(v) => setS({ ...s, look: { ...s.look, aspect: v } })} /></Field>
           </div>
+          <Field label="Text Theme">
+            <SegmentedControl<TextThemeOpt> label="Default text theme" options={(choices?.text_themes ?? [{ label: "Classic" }]).map((t) => t.label)}
+              value={s.look.text_theme} onChange={(v) => setS({ ...s, look: { ...s.look, text_theme: v } })} />
+          </Field>
           <Field label="Background"><SegmentedControl<BackgroundOpt> label="Default background" options={["Nature footage", "Source video, blurred"]} value={s.look.background} onChange={(v) => setS({ ...s, look: { ...s.look, background: v } })} /></Field>
         </Row>
 

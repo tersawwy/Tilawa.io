@@ -336,12 +336,16 @@ def render_footage_bg(
 # Dispatcher
 # ─────────────────────────────────────────────────────────────
 
-def pick_mood(mood: str, moods: List[str], surah: Optional[int]) -> str:
+def pick_mood(mood: str, moods: List[str], surah: Optional[int], auto: Optional[List[str]] = None) -> str:
     """'auto' picks a nature mood from the surah number (same idea as
-    pick_theme): one cohesive vibe per video, stable for a given surah."""
+    pick_theme): one cohesive vibe per video, stable for a given surah.
+
+    ``auto`` limits the pool 'auto' draws from (sourcing.auto_moods), so adding
+    moods does not change which mood existing surahs get."""
     if mood in moods or not moods:
         return mood
-    names = sorted(moods)
+    pool = [m for m in (auto or []) if m in moods] or moods
+    names = sorted(pool)
     return names[(surah or 0) % len(names)]
 
 
@@ -381,7 +385,8 @@ def build_background(
             or _has_local_clips(sc, aspect)):
         from modules.sourcing import fetch_nature_clips
 
-        mood = pick_mood(sc.get("mood", "auto"), list((sc.get("moods") or {}).keys()), surah)
+        mood = pick_mood(sc.get("mood", "auto"), list((sc.get("moods") or {}).keys()), surah,
+                         sc.get("auto_moods"))
         clips = fetch_nature_clips(config, mood, aspect, W, n=sc.get("clips_per_video", 6))
         if clips:
             print(f"    Background: nature footage (mood={mood}, {len(clips)} clip(s)), slow dissolves")

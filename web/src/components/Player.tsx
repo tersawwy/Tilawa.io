@@ -9,11 +9,13 @@ interface Props {
   skeleton?: boolean;
   empty?: string;
   landscape?: boolean;
+  ink?: string;        // text colour of the chosen text theme (tints the placeholder text)
+  accent?: string;     // accent colour (ayah marker, title)
 }
 
 /** Placeholder player frame (9:16). Ayah text is never invented: until a real
  *  video is available the text area is a grey bar labelled "Ayah text from source". */
-export function Player({ time = "0:00", total = "0:58", pct = 0, tag = "", pop, skeleton, empty, landscape }: Props) {
+export function Player({ time = "0:00", total = "0:58", pct = 0, tag = "", pop, skeleton, empty, landscape, ink, accent }: Props) {
   if (empty) {
     return (
       <div className="plr nov">
@@ -39,7 +41,9 @@ export function Player({ time = "0:00", total = "0:58", pct = 0, tag = "", pop, 
       {tag && <span className="plr-tag mono">{tag}</span>}
       <div className="plr-mid">
         <div className={`ayph${pop ? " pop" : ""}`} lang="ar" dir="rtl">
-          <i /><i style={{ width: "78%" }} /><i style={{ width: "52%" }} />
+          <i style={ink ? { background: ink, opacity: 0.85 } : undefined} />
+          <i style={{ width: "78%", ...(ink ? { background: ink, opacity: 0.85 } : {}) }} />
+          <i style={{ width: "52%", ...(accent ? { background: accent } : {}) }} />
         </div>
         <div className="cap">Ayah text from source</div>
       </div>

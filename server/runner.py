@@ -19,7 +19,7 @@ from typing import List, Optional
 
 from modules import quran_text
 
-from . import settings_store
+from . import looks, settings_store
 from .paths import ROOT
 
 # Share of the whole run each stage represents (for the overall bar and tab title).
@@ -161,7 +161,9 @@ class Runner:
                "--aspect", look["aspect"].lower(),
                "--background", "video" if look["background"].startswith("Source") else "ambient"]
         if look["background"] == "Nature footage":
-            cmd += ["--mood", look["mood"].lower()]
+            cmd += ["--mood", looks.key(look["mood"])]
+        # "Night Blue" -> nightblue: single lowercase word, matches ayah_layer.TEXT_THEMES keys
+        cmd += ["--text-theme", looks.key(look.get("text_theme", "Classic"))]
         if r.get("surah"):
             cmd += ["--surah", str(r["surah"]), "--start-ayah", str(r["start_ayah"]), "--end-ayah", str(r["end_ayah"])]
         return cmd

@@ -45,7 +45,7 @@ def test_unknown_look_values_are_ignored(store):
 
 def make_job(**kw):
     req = {"url": "https://example.com/v", "start": "01:10", "length": "00:58",
-           "look": {"style": "Mushaf", "aspect": "Portrait", "background": "Nature footage", "mood": "Rain"}}
+           "look": {"style": "Mushaf", "aspect": "Portrait", "background": "Nature footage", "mood": "Rain", "text_theme": "Classic"}}
     req.update(kw)
     return Job(id="run-1", req=req)
 
@@ -202,3 +202,35 @@ def test_upload_rejects_path_tricks(upload_env):
     with pytest.raises(HTTPException) as e:
         srv.upload("../etc/passwd", srv.UploadIn(confirmed=True))
     assert e.value.status_code == 404
+
+
+def test_command_carries_new_mood_and_text_theme(tmp_path):
+    job = make_job()
+    job.req["look"].update(mood="Waterfall", text_theme="Night Blue")
+    cmd = runner()._command(job, tmp_path / "o.mp4")
+    assert cmd[cmd.index("--mood") + 1] == "waterfall"
+    assert cmd[cmd.index("--text-theme") + 1] == "nightblue"
+
+
+def test_ui_choices_come_from_the_pipeline_and_round_trip_to_its_keys():
+    """Labels the UI shows must lower-case into real moods and theme keys (no drift, no typos)."""
+    import yaml
+
+    from modules.ayah_layer import TEXT_THEMES
+    from server import looks
+
+    cfg = yaml.safe_load(open(os.path.join(os.path.dirname(__file__), "..", "config.yaml")))
+    assert {looks.key(m) for m in looks.payload()["moods"]} == set(cfg["sourcing"]["moods"]) | {"auto"}
+    assert {t["id"] for t in looks.text_themes()} >= set(TEXT_THEMES)
+    assert all(looks.key(t["label"]) == t["id"] for t in looks.text_themes())      # "Night Blue" -> nightblue
+    assert settings_store.LOOK_CHOICES["mood"] == set(looks.payload()["moods"])
+    assert all(t["color"].startswith("#") and t["accent"].startswith("#") for t in looks.text_themes())
+    assert set(looks.payload()["bright_moods"]) <= set(looks.payload()["moods"])
+
+
+def test_text_theme_is_a_saved_default_look(store):
+    settings_store.update({"look": {"text_theme": "Gold", "mood": "Desert"}})
+    look = settings_store.load()["look"]
+    assert look["text_theme"] == "Gold" and look["mood"] == "Desert"
+    settings_store.update({"look": {"text_theme": "Neon"}})            # unknown values are ignored
+    assert settings_store.load()["look"]["text_theme"] == "Gold"

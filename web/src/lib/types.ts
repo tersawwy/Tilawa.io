@@ -27,13 +27,15 @@ export interface SurahInfo {
 export type StyleOpt = "Mushaf" | "Word-pop";
 export type AspectOpt = "Portrait" | "Landscape";
 export type BackgroundOpt = "Nature footage" | "Source video, blurred";
-export type MoodOpt = "Auto" | "Rain" | "Mountains" | "Sky" | "Ocean" | "Forest";
+export type MoodOpt = string;        // "Auto" or any mood the server lists (config sourcing.moods)
+export type TextThemeOpt = string;   // "Classic", "Night Blue", ... from /api/looks
 
 export interface Look {
   style: StyleOpt;
   aspect: AspectOpt;
   background: BackgroundOpt;
   mood: MoodOpt;
+  text_theme: TextThemeOpt;
 }
 
 export interface Settings {
@@ -57,3 +59,6 @@ export interface SetupStatus {
   free_bytes: number;
   accepted_notice: boolean;
 }
+
+export interface TextThemeInfo { id: string; label: string; color: string; accent: string }
+export interface LookChoices { moods: string[]; text_themes: TextThemeInfo[]; bright_moods: string[] }

@@ -5,7 +5,9 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from modules.ayah_layer import DEFAULT_TEXT, LANDSCAPE_TEXT, resolve_text
+import pytest
+
+from modules.ayah_layer import DEFAULT_TEXT, LANDSCAPE_TEXT, TEXT_THEMES, available_text_themes, resolve_text
 from modules.backgrounds import pick_mood
 from modules.sourcing import _covering_file, _pexels_pick_file, _tags_match
 
@@ -35,6 +37,49 @@ def test_pick_mood():
     auto = pick_mood("auto", moods, 5)
     assert auto in moods and auto == pick_mood("auto", moods, 5)
     assert pick_mood("auto", [], 5) == "auto"           # no moods configured
+
+
+def test_auto_mood_is_pinned_so_new_moods_do_not_change_existing_surahs():
+    old = ["rain", "mountains", "sky", "ocean", "forest"]
+    new = old + ["desert", "waterfall", "snow", "stars", "garden", "sunrise"]
+    for surah in range(1, 115):
+        assert pick_mood("auto", new, surah, auto=old) == pick_mood("auto", old, surah)
+    assert pick_mood("desert", new, 5, auto=old) == "desert"             # explicit choice still works
+    assert pick_mood("auto", new, 5, auto=["nope"]) in new               # a bad pool falls back safely
+
+
+def test_text_theme_merge_order():
+    cfg = {"text_theme": "gold", "text": {"max_size": 70}, "text_landscape": {"zone_width": 0.5}}
+    t = resolve_text(cfg, "landscape")
+    assert t["color"] == TEXT_THEMES["gold"]["color"]            # theme over defaults
+    assert t["glow"] == "255, 200, 110"
+    assert t["max_size"] == 70 and t["zone_width"] == 0.5         # render.text / text_landscape over theme
+    assert resolve_text({"text_theme": "gold", "text": {"color": "#000"}})["color"] == "#000"   # config beats theme
+
+
+def test_classic_theme_equals_the_old_hardcoded_look():
+    t = resolve_text({"text_theme": "classic"})
+    assert (t["color"], t["accent"]) == ("#FFFFFF", "#D8B46A")
+    for k in ("shadow", "glow", "glow_alpha", "vignette_rgb", "vignette_strength", "scrim"):
+        assert t[k] == DEFAULT_TEXT[k]
+
+
+def test_unknown_theme_is_an_error_and_custom_themes_work():
+    with pytest.raises(ValueError, match="Choose one of"):
+        resolve_text({"text_theme": "neon"})
+    cfg = {"text_theme": "mine", "text_themes": {"mine": {"color": "#123456"}}}
+    assert resolve_text(cfg)["color"] == "#123456"
+    assert "mine" in available_text_themes(cfg) and "classic" in available_text_themes(cfg)
+
+
+def test_every_theme_is_complete_and_readable():
+    from modules.ayah_layer import _template
+
+    for name in TEXT_THEMES:
+        t = resolve_text({"text_theme": name})
+        assert t["color"].startswith("#") and len(t["vignette_rgb"]) == 3
+        assert 0 < t["scrim"] < 1 and 0 < t["vignette_strength"] <= 1
+        assert t["color"] in _template("assets/fonts/ScheherazadeNew-Regular.ttf", t, 1080)
 
 
 FILES = [

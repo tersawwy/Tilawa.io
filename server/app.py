@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 
 from modules import quran_text
 
-from . import checks, history, settings_store
+from . import checks, history, looks, settings_store
 from .runner import runner
 from .paths import WEB_DIST
 
@@ -33,6 +33,13 @@ def surahs():
         ar, en = quran_text.surah_name(n)
         out.append({"number": n, "name": en, "name_ar": ar, "ayahs": quran_text.ayah_count(n)})
     return out
+
+
+# ── Look choices ──────────────────────────────────────────────────────
+@app.get("/api/looks")
+def look_choices():
+    """Moods and text themes the pipeline really has (with each theme's colours)."""
+    return looks.payload()
 
 
 # ── Settings ──────────────────────────────────────────────────────────
@@ -105,6 +112,7 @@ class LookIn(BaseModel):
     aspect: str = "Portrait"
     background: str = "Nature footage"
     mood: str = "Auto"
+    text_theme: str = "Classic"
 
 
 class JobIn(BaseModel):

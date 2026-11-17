@@ -1,4 +1,4 @@
-import type { Job, Look, SetupStatus, Settings, SurahInfo } from "./types";
+import type { Job, Look, LookChoices, SetupStatus, Settings, SurahInfo } from "./types";
 
 export interface JobRequest {
   url: string;
@@ -25,6 +25,7 @@ async function j<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   jobs: () => j<Job[]>("/api/jobs"),
+  looks: () => j<LookChoices>("/api/looks"),
   surahs: () => j<SurahInfo[]>("/api/surahs"),
   settings: () => j<Settings>("/api/settings"),
   saveSettings: (patch: Omit<Partial<Settings>, "keys"> & { keys?: Partial<Settings["keys"]> }) =>

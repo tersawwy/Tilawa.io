@@ -35,7 +35,27 @@ DEFAULT_TEXT = {
     "zone_height": 0.48,       # max text block height (fraction of H)
     "zone_width": 0.76,        # max text block width (fraction of W)
     "title_y": 0.14,           # surah title centre (fraction of H), below TikTok's top UI
+    # shadow / glow / darkening (were hard-coded; the defaults below are the old values)
+    "shadow": "0, 0, 0",              # rgb of the text shadow
+    "glow": "255, 214, 150",          # rgb of the soft glow around the text
+    "glow_alpha": 0.14,
+    "vignette_rgb": [0, 0, 0],        # colour of the edge darkening and the scrim behind the text
+    "vignette_strength": 0.75,
+    "scrim": 0.28,
 }
+
+# Text themes: pick one with render.text_theme (CLI --text-theme, UI "Text Theme").
+# A theme only sets what it lists; anything else keeps the default. render.text in
+# config.yaml still wins over a theme, and render.text_themes can add or change themes.
+TEXT_THEMES = {
+    "classic":      {"color": "#FFFFFF", "accent": "#D8B46A"},                       # how videos looked before themes
+    "ivory":        {"color": "#F4EEDD", "accent": "#D8B46A", "glow_alpha": 0.18},
+    "gold":         {"color": "#F6E7B8", "accent": "#E0B85A", "glow": "255, 200, 110", "glow_alpha": 0.22},
+    "nightblue":    {"color": "#EAF0FF", "accent": "#9DB4FF", "shadow": "6, 10, 30", "glow": "140, 170, 255",
+                     "glow_alpha": 0.20, "vignette_rgb": [4, 8, 24], "vignette_strength": 0.78},
+    "softcontrast": {"color": "#FFFFFF", "accent": "#D8B46A", "vignette_strength": 0.85, "scrim": 0.45},
+}
+DEFAULT_TEXT_THEME = "classic"
 
 # 16:9 overrides: a narrower column in the middle of the wide frame reads
 # calmer than a line stretched edge to edge
@@ -51,13 +71,24 @@ LANDSCAPE_TEXT = {
 }
 
 
+def available_text_themes(render_cfg: Optional[dict] = None) -> list:
+    return sorted({**TEXT_THEMES, **((render_cfg or {}).get("text_themes") or {})})
+
+
 def resolve_text(render_cfg: Optional[dict] = None, aspect: str = "portrait") -> dict:
-    """Final text look: defaults <- landscape preset <- render.text <-
-    render.text_landscape (the last two from config.yaml)."""
+    """Final text look: defaults <- landscape preset <- text theme <- render.text <-
+    render.text_landscape (the last two from config.yaml). No text_theme set means no
+    theme is applied (plain defaults)."""
     render_cfg = render_cfg or {}
     text = {**DEFAULT_TEXT}
     if aspect == "landscape":
         text.update(LANDSCAPE_TEXT)
+    name = render_cfg.get("text_theme")
+    if name:
+        themes = {**TEXT_THEMES, **(render_cfg.get("text_themes") or {})}
+        if name not in themes:
+            raise ValueError(f"Unknown text theme '{name}'. Choose one of: {', '.join(sorted(themes))}.")
+        text.update(themes[name])
     text.update(render_cfg.get("text") or {})
     if aspect == "landscape":
         text.update(render_cfg.get("text_landscape") or {})
@@ -87,9 +118,9 @@ html, body {{ background: transparent; width: {W}px; }}
   text-wrap: balance;                 /* even line lengths, no lonely last word */
   font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
   text-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.35),
-    0 6px 28px rgba(0, 0, 0, 0.55),
-    0 0 46px rgba(255, 214, 150, 0.14);
+    0 1px 2px rgba({text['shadow']}, 0.35),
+    0 6px 28px rgba({text['shadow']}, 0.55),
+    0 0 46px rgba({text['glow']}, {text['glow_alpha']});
 }}
 .nw {{ white-space: nowrap; }}
 .mark {{ color: {text['accent']}; font-size: 0.82em; padding-right: 0.15em; white-space: nowrap; }}
@@ -97,7 +128,7 @@ html, body {{ background: transparent; width: {W}px; }}
   font-family: 'Q', serif; color: {text['accent']};
   display: inline-flex; align-items: center; gap: 26px;
   font-size: 50px; padding: 20px 40px; letter-spacing: 1px;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6);
+  text-shadow: 0 2px 18px rgba({text['shadow']}, 0.6);
 }}
 #title .rule {{ width: 120px; height: 1.5px; }}
 #title .rule.r {{ background: linear-gradient(90deg, transparent, {text['accent']}); }}
@@ -396,12 +427,13 @@ def make_overlay(W: int, H: int, path: str, text: Optional[dict] = None) -> str:
     text = {**DEFAULT_TEXT, **(text or {})}
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
     nx, ny = (xx - W / 2) / (W / 2), (yy - H / 2) / (H / 2)
-    vig = np.clip((np.sqrt(nx ** 2 * 0.9 + ny ** 2 * 0.55) - 0.55) / 0.6, 0, 1) ** 1.6 * 0.75
+    vig = np.clip((np.sqrt(nx ** 2 * 0.9 + ny ** 2 * 0.55) - 0.55) / 0.6, 0, 1) ** 1.6 * text["vignette_strength"]
     zc = text["zone_center"] * H
     zh = text["zone_height"] * H
-    scrim = np.exp(-(((yy - zc) / (zh * 0.75)) ** 2)) * 0.28
+    scrim = np.exp(-(((yy - zc) / (zh * 0.75)) ** 2)) * text["scrim"]
     alpha = np.clip(1 - (1 - vig) * (1 - scrim), 0, 1)
     rgba = np.zeros((H, W, 4), dtype=np.uint8)
+    rgba[..., :3] = np.array(text["vignette_rgb"], dtype=np.uint8)
     rgba[..., 3] = (alpha * 255).astype(np.uint8)
     Image.fromarray(rgba, "RGBA").save(path)
     return path
