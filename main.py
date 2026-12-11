@@ -126,13 +126,31 @@ def ensure_dirs():
         os.makedirs(d, exist_ok=True)
 
 
+_LOCK_FD = None
+
+
+def acquire_run_lock():
+    """All runs share tmp/ (and clean it on start and end), so two at once
+    delete each other's audio and clips. Refuse to start while another runs.
+    The lock is released by the OS when this process exits, even on a crash."""
+    global _LOCK_FD
+    import fcntl
+
+    _LOCK_FD = open(os.path.join("tmp", ".run.lock"), "w")
+    try:
+        fcntl.flock(_LOCK_FD, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit("main.py: another Tilawa run is already using tmp/. "
+                 "Wait for it to finish (or stop it) and try again.")
+
+
 def clean_tmp():
     """Remove per-run artifacts from tmp/ so a new video never reuses stale
     audio, timings, or scene data. quran_clean.json is a durable Quran-text
     cache (not per-run) and is kept."""
     import shutil
 
-    keep = {"quran_clean.json"}
+    keep = {"quran_clean.json", ".run.lock"}
     for name in os.listdir("tmp"):
         if name in keep:
             continue
@@ -148,6 +166,7 @@ def run():
     load_dotenv()
     config = load_config(args.config)
     ensure_dirs()
+    acquire_run_lock()
     clean_tmp()
 
     # CLI flags override config.yaml settings
