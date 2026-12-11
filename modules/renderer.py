@@ -28,7 +28,7 @@ if not hasattr(Image, "ANTIALIAS"):
 # HTML Template for Arabic text rendering
 # ─────────────────────────────────────────────────────────────
 
-def _build_html_template(font_path: str, font_size: int, canvas_w: int) -> str:
+def _build_html_template(font_path: str, font_size: int, canvas_w: int, panel: bool = True) -> str:
     """
     Build the HTML template used by Playwright to render Arabic text.
     The browser handles OpenType shaping (HarfBuzz) — renders any Quranic font correctly.
@@ -42,6 +42,10 @@ def _build_html_template(font_path: str, font_size: int, canvas_w: int) -> str:
     ext        = Path(font_path).suffix.lower()
     mime       = "font/otf" if ext == ".otf" else "font/ttf"
     font_uri   = f"data:{mime};base64,{font_b64}"
+    panel_css  = (
+        "background: rgba(10, 16, 24, 0.38);\n    border: 1px solid rgba(255, 255, 255, 0.12);\n    border-radius: 28px;"
+        if panel else "background: none;\n    border: none;"
+    )
 
     return f"""<!DOCTYPE html>
 <html dir="rtl">
@@ -61,9 +65,7 @@ def _build_html_template(font_path: str, font_size: int, canvas_w: int) -> str:
   }}
   .panel {{
     display: inline-block;
-    background: rgba(10, 16, 24, 0.38);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 28px;
+    {panel_css}
     padding: 32px 48px;
   }}
   .ayah {{
@@ -275,7 +277,8 @@ def _prerender_arabic(timed_words: List[dict], config: dict, W: int, mode: str =
     else:
         font_size = int(font_size * 1.4)
 
-    html_template = _build_html_template(font_path, font_size, W)
+    panel = config.get("render", {}).get("word_pop", {}).get("panel", True)
+    html_template = _build_html_template(font_path, font_size, W, panel=panel)
     cache = {}
 
     with sync_playwright() as p:

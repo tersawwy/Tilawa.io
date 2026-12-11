@@ -70,6 +70,7 @@ render:
     fade_duration: 0.08      # seconds to fade in/out each word
     word_y_ratio_portrait: 0.45    # vertical center as fraction of H (portrait)
     word_y_ratio_landscape: 0.50   # vertical center as fraction of H (landscape)
+    panel: true                    # dark rounded box behind each word (false = bare text)
     font_scale_landscape: 0.75     # multiply arabic.size by this in landscape mode
 
 tiktok:

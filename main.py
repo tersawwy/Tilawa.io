@@ -107,6 +107,11 @@ def parse_args():
              "Overrides sourcing.mood in config.yaml.",
     )
     parser.add_argument(
+        "--no-text-panel",
+        action="store_true",
+        help="word-pop: no dark box behind the words (bare text). Overrides render.word_pop.panel.",
+    )
+    parser.add_argument(
         "--text-theme",
         default=None,
         help="Ayah text look: classic (default), ivory, gold, nightblue, softcontrast, or one you add under "
@@ -187,6 +192,9 @@ def run():
         if args.text_theme not in themes:
             sys.exit(f"main.py: error: unknown --text-theme '{args.text_theme}'. Choose one of: {', '.join(themes)}.")
         config.setdefault("render", {})["text_theme"] = args.text_theme
+
+    if args.no_text_panel:
+        config.setdefault("render", {}).setdefault("word_pop", {})["panel"] = False
 
     # Inject resolved values back into config so downstream modules see them
     config.setdefault("render",  {})["style"]  = style
