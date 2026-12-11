@@ -12,6 +12,7 @@ Optional overrides:
 
 import argparse
 import os
+import subprocess
 import sys
 
 import yaml
@@ -217,6 +218,20 @@ def run():
         )
         print(f"    Video      : {video_path}")
     # ambient backgrounds are built at render time (they follow the audio)
+
+    # F8: trust the real clip length, not the requested one (short sources).
+    try:
+        _probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=nw=1:nk=1", audio_path],
+            capture_output=True, text=True, check=True).stdout.strip()
+        _real = float(_probe)
+        if 0 < _real < config["video"]["duration"]:
+            print(f"    Audio is {_real:.2f}s, shorter than requested "
+                  f"{config['video']['duration']}s; using {_real:.2f}s")
+            config["video"]["duration"] = round(_real, 3)
+    except (subprocess.SubprocessError, ValueError, OSError):
+        pass
 
     print(f"    Audio      : {audio_path}\n")
     emit("stage", id="source", state="done")

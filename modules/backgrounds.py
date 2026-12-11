@@ -50,6 +50,11 @@ def encoder_args(kind: str = "final") -> List[str]:
     than x264 at 1080×1920 on Apple Silicon), else x264 veryfast.
     'intermediate' (bg.mp4, re-encoded once more) gets extra bitrate."""
     global _HW
+    forced = os.environ.get("TILAWA_ENCODER", "").strip().lower()
+    if forced in ("x264", "libx264"):
+        _HW = False
+    elif forced in ("videotoolbox", "h264_videotoolbox"):
+        _HW = True
     if _HW is None:
         out = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
         _HW = "h264_videotoolbox" in out
