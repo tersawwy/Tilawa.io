@@ -33,7 +33,7 @@ sourcing:
   auto_moods: [rain, mountains, sky, ocean, forest]   # what "auto" chooses from (new moods are explicit-only, so existing surahs keep their mood)
   bright_moods: [sunrise]          # moods whose footage is bright enough that the UI suggests the Soft Contrast text theme
                                    # (measured: worst-10% text contrast over sunrise is 3.0-3.7 for the other themes, 5.3 for softcontrast)
-  mood_pool: 12                    # clips cached per mood in cache/nature/<orientation>/<mood>/
+  mood_pool: 6                     # clips cached per mood in cache/nature/<orientation>/<mood>/
   moods:
     rain:      ["rain on window", "rain forest", "rain drops leaves"]
     mountains: ["mountains fog", "mountain clouds aerial", "misty valley"]

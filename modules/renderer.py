@@ -19,6 +19,10 @@ from typing import List, Tuple
 import numpy as np
 from PIL import Image, ImageDraw
 
+# moviepy 1.0.3 still calls Image.ANTIALIAS, which Pillow 10 removed.
+if not hasattr(Image, "ANTIALIAS"):
+    Image.ANTIALIAS = Image.LANCZOS
+
 
 # ─────────────────────────────────────────────────────────────
 # HTML Template for Arabic text rendering

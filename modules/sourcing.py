@@ -271,8 +271,9 @@ def _pexels_fetch(api_key: str, queries: list, n: int, min_width: int, cache_dir
             videos = resp.json().get("videos", [])
             # Shuffle for variety across runs
             random.shuffle(videos)
+            todo = []
             for v in videos:
-                if len(collected) >= n:
+                if len(collected) + len(todo) >= n:
                     break
                 vid_id = v["id"]
                 out_path = cache_dir / f"pexels_{vid_id}.mp4"
@@ -282,15 +283,12 @@ def _pexels_fetch(api_key: str, queries: list, n: int, min_width: int, cache_dir
                                              orientation if fit else None, smallest=fit)
                 if not file_url:
                     continue
-                if not out_path.exists():
-                    print(f"      Downloading Pexels clip {vid_id} ({query})...")
-                    try:
-                        _download_file(file_url, str(out_path))
-                    except Exception as e:
-                        print(f"      Pexels download failed for {vid_id}: {e}")
-                        continue
                 seen_ids.add(vid_id)
-                collected.append(str(out_path.resolve()))
+                if out_path.exists():
+                    collected.append(str(out_path.resolve()))
+                else:
+                    todo.append((f"Pexels clip {vid_id} ({query})", file_url, out_path))
+            collected += _download_many(todo)
         except Exception as e:
             print(f"      Pexels query '{query}' failed: {e}")
 
@@ -363,8 +361,9 @@ def _pixabay_fetch_quality(api_key: str, queries: list, n: int, min_width: int, 
                 hits = resp.json().get("hits", [])
 
             random.shuffle(hits)
+            todo = []
             for h in hits:
-                if len(collected) >= n:
+                if len(collected) + len(todo) >= n:
                     break
                 vid_id = h["id"]
                 out_path = cache_dir / f"pixabay_{vid_id}.mp4"
@@ -383,15 +382,12 @@ def _pixabay_fetch_quality(api_key: str, queries: list, n: int, min_width: int, 
                             break
                 if not file_url:
                     continue
-                if not out_path.exists():
-                    print(f"      Downloading Pixabay clip {vid_id} ({query})...")
-                    try:
-                        _download_file(file_url, str(out_path))
-                    except Exception as e:
-                        print(f"      Pixabay download failed for {vid_id}: {e}")
-                        continue
                 seen_ids.add(vid_id)
-                collected.append(str(out_path.resolve()))
+                if out_path.exists():
+                    collected.append(str(out_path.resolve()))
+                else:
+                    todo.append((f"Pixabay clip {vid_id} ({query})", file_url, out_path))
+            collected += _download_many(todo)
         except Exception as e:
             print(f"      Pixabay query '{query}' failed: {e}")
 
@@ -454,9 +450,36 @@ PIXABAY_API_URL = "https://pixabay.com/api/videos/"
 
 
 def _download_file(url: str, output_path: str):
-    """Stream-download a file to disk."""
-    with requests.get(url, stream=True, timeout=60) as r:
-        r.raise_for_status()
-        with open(output_path, "wb") as f:
-            for chunk in r.iter_content(chunk_size=8192):
-                f.write(chunk)
+    """Stream-download a file to disk (via a .part file, so an interrupted
+    download never leaves a truncated clip in the cache)."""
+    part = output_path + ".part"
+    try:
+        with requests.get(url, stream=True, timeout=60) as r:
+            r.raise_for_status()
+            with open(part, "wb") as f:
+                for chunk in r.iter_content(chunk_size=1 << 16):
+                    f.write(chunk)
+        os.replace(part, output_path)
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
+
+
+def _download_many(jobs: list, workers: int = 4) -> list:
+    """Download [(label, url, Path)] in parallel; return the paths that worked."""
+    if not jobs:
+        return []
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(job):
+        label, url, path = job
+        print(f"      Downloading {label}...")
+        try:
+            _download_file(url, str(path))
+            return str(path.resolve())
+        except Exception as e:
+            print(f"      Download failed for {label}: {e}")
+            return None
+
+    with ThreadPoolExecutor(max_workers=min(workers, len(jobs))) as ex:
+        return [p for p in ex.map(one, jobs) if p]
