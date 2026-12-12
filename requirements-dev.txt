@@ -1,0 +1,6 @@
+-r requirements.txt
+-r server/requirements.txt
+pytest>=8
+ruff>=0.5
+fonttools>=4.50
+httpx>=0.27     # FastAPI TestClient

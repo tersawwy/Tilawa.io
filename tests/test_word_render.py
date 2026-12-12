@@ -7,7 +7,6 @@ Run:
     python tests/test_word_render.py
 """
 
-import io
 import os
 import sys
 
@@ -43,7 +42,6 @@ def test_word_render_visual():
       - No chopped ascenders or descenders
     """
     import yaml
-    from PIL import Image
 
     config_path = os.path.join(os.path.dirname(__file__), "..", "config.yaml")
     with open(config_path, "r", encoding="utf-8") as f:

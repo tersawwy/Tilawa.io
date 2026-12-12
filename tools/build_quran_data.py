@@ -27,7 +27,7 @@ import os
 import sys
 import time
 import unicodedata
-from collections import Counter, defaultdict
+from collections import defaultdict
 
 import requests
 

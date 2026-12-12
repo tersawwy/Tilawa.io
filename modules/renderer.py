@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import List, Tuple
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
 # moviepy 1.0.3 still calls Image.ANTIALIAS, which Pillow 10 removed.
 if not hasattr(Image, "ANTIALIAS"):
@@ -214,7 +214,6 @@ def _render_mushaf(
     timed_words: List[dict], audio_path: str, config: dict, output_path: str,
     W: int, H: int, FPS: int, DURATION: float, background_mode: str, video_path: str,
 ) -> str:
-    import subprocess
 
     from modules.ayah_layer import (
         build_compose_cmd, build_intervals, make_overlay, render_text_images, resolve_text,
@@ -471,8 +470,6 @@ def _make_frame_word_pop(
             frame = Image.blend(frame, frame.convert("L").convert("RGB"), desat)
         dark  = Image.new("RGB", (W, H), dim_rgb)
         frame = Image.blend(frame, dark, 1.0 - brightness)
-
-        draw = ImageDraw.Draw(frame)
 
         # ── Arabic word with fade alpha ─────────────────────────
         word_key, alpha = _get_active_word_with_alpha(timed_words, t, config)

@@ -1,10 +1,12 @@
+# Core runtime. Tested set (exact versions) is in constraints.txt:
+#   pip install -r requirements.txt -c constraints.txt
 yt-dlp>=2024.1.0
-torch>=2.1
-torchaudio>=2.1,<2.9  # functional.forced_align was removed in 2.9
-transformers>=4.40
+torch>=2.1,<2.9           # must match torchaudio
+torchaudio>=2.1,<2.9      # functional.forced_align was removed in 2.9
+transformers>=4.40,<6
 requests>=2.31.0
 Pillow>=10.0.0
-moviepy==1.0.3
+moviepy==1.0.3            # word-pop style only (mushaf uses ffmpeg directly)
 numpy>=1.24.0
-playwright>=1.40.0
+playwright>=1.40.0        # then: python -m playwright install chromium
 pyyaml>=6.0

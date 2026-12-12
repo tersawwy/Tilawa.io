@@ -2,7 +2,6 @@
 Tests for modules/scene_manager.py
 """
 
-import json
 import os
 import sys
 import tempfile

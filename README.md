@@ -2,12 +2,13 @@
 
 **Turn any Quran recitation on YouTube into a calm, beautifully subtitled vertical video — automatically.**
 
-Give it a YouTube link. It listens to the recitation, works out which surah and ayahs are being recited, and shows each ayah in the Uthmani script at the exact moment the reciter begins it, including repeats and pauses. The ayahs appear over a slow, moving background. Optionally it posts the result to TikTok.
+Give it a YouTube link. It listens to the recitation, works out which surah and ayahs are being recited, and shows each ayah in the Uthmani script at the exact moment the reciter begins it, including repeats and pauses. The ayahs appear over a slow, moving background. It never posts anything unless you explicitly ask (experimental TikTok upload, off by default).
 
-- 🎧 **Accurate sync:** handles repeated ayahs (whole or partial), pauses, late starts, isti'adha/basmala, and clips cut mid-ayah. Measured against exact ground truth: ≤ 0.1 s error.
-- 🕌 **Beautiful text:** King Fahd Complex Uthmani font, gold ayah markers, gentle fade-ins, long ayahs auto-fit or paginate.
+- 🎧 **Accurate sync:** handles repeated ayahs (whole or partial), pauses, late starts, isti'adha/basmala, and clips cut mid-ayah. Benchmarked against exact ground truth on clean everyayah.com recitations: worst error ≤ 0.1 s. Mujawwad (very melodic) recitation is the weak spot, so always look at the review strip before publishing.
+- 🕌 **Beautiful text:** SIL Scheherazade New (Uthmani marks, bundled under the OFL), gold ayah markers, gentle fade-ins, long ayahs auto-fit or paginate.
 - 🌌 **Living backgrounds:** the sheikh's own video (sharp, then softly blurred as recitation begins), or a calm ambient scene that breathes with the voice.
-- 🆓 **Free and local:** no paid APIs and no required keys. The models run on your machine.
+- 🔎 **Checked, not trusted:** every run writes a QA report (surah match and margin, alignment confidence, dropped words, text checksum) and blocks upload when a gate fails.
+- 🆓 **Free and local:** no paid APIs and no required keys. The models run on your machine; the Quran text is bundled with a checksum.
 
 ---
 
@@ -52,9 +53,15 @@ python main.py --url "<YouTube URL>" --surah 67 --start-ayah 1 --end-ayah 5
 # Landscape (YouTube) instead of vertical
 python main.py --url "<YouTube URL>" --duration 60 --aspect landscape
 
-# Render and post to TikTok (see docs/04-tiktok-upload.md first)
-python main.py --url "<YouTube URL>" --duration 45
+# Word-pop landscape over a dark waterfall, bare text, moody footage
+python main.py --url "<YouTube URL>" --duration 60 --aspect landscape --style word-pop \
+  --mood waterfall --moody --no-text-panel
+
+# EXPERIMENTAL: render and post to TikTok (read docs/04-tiktok-upload.md first)
+python main.py --url "<YouTube URL>" --duration 45 --upload
 ```
+
+Prefer a window to a terminal? `./tilawa` starts the local web app (see [INSTALL.md](INSTALL.md)).
 
 | Flag | Default | Description |
 |---|---|---|
@@ -64,7 +71,12 @@ python main.py --url "<YouTube URL>" --duration 45
 | `--background` | `ambient` | `ambient` (calm moving scene) or `video` (the sheikh's video) |
 | `--surah` `--start-ayah` `--end-ayah` | auto | Manual passage (give all three) |
 | `--aspect` | `portrait` | `portrait` 1080×1920 or `landscape` 1920×1080 |
-| `--style` | `mushaf` | `mushaf` (whole ayah) or `word-pop` (legacy, one word at a time) |
+| `--style` | `mushaf` | `mushaf` (whole ayah, fast) or `word-pop` (one word at a time; renders frame by frame in Python, roughly 15–25 min for 60 s at 1080p) |
+| `--mood` | `auto` | Nature footage theme: rain, mountains, sky, ocean, forest, desert, waterfall, snow, stars, garden, sunrise (mushaf ambient, and word-pop when given) |
+| `--text-theme` | `classic` | `classic`, `ivory`, `gold`, `nightblue`, `softcontrast` |
+| `--moody` | off | word-pop: darker, navy-tinted, desaturated footage |
+| `--no-text-panel` | off | word-pop: bare words, no dark box |
+| `--verbose` | off | Show the full stack trace on errors |
 | `--output` | `output/final_video.mp4` | Output path |
 | `--upload` | off | EXPERIMENTAL: post to TikTok after rendering (browser automation, may break TikTok's terms). Render-only is the default; `--no-upload` is kept as a no-op alias |
 | `--config` | `config.yaml` | Config file |
@@ -104,7 +116,7 @@ Architecture, workflows and design decisions: **[docs/](docs/README.md)**
 | OS | macOS (Apple Silicon fastest) or Linux; Windows untested |
 
 **Optional:**
-- A free [Pexels](https://www.pexels.com/api/) key in `.env` for real nature footage (`cp .env.example .env`).
+- A free [Pixabay](https://pixabay.com/api/docs/) key (or Pexels) in `.env` for real nature footage (`cp .env.example .env`). Without one Tilawa draws its own generated background.
 - TikTok cookies for posting.
 
 ---
@@ -127,11 +139,19 @@ Architecture, workflows and design decisions: **[docs/](docs/README.md)**
 
 | Source | Used for | Auth |
 |---|---|---|
-| [Quran.com API v4](https://api.quran.com/api/v4) | Word-by-word Uthmani text, surah names | none |
-| [alquran.cloud](https://alquran.cloud/api) | Quran text index for detection, fallback data | none |
+| [Quran.com API v4](https://api.quran.com/api/v4) · [Tanzil](https://tanzil.net) | Only to *build* the bundled Quran text (`tools/build_quran_data.py`); runs never touch them | none |
 | [Hugging Face](https://huggingface.co) | [`wav2vec2-large-xlsr-53-arabic`](https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-arabic), [`whisper-base-ar-quran`](https://huggingface.co/tarteel-ai/whisper-base-ar-quran) | none |
 | [Pexels](https://www.pexels.com/api/) / [Pixabay](https://pixabay.com/api/docs/) | Optional stock footage | free key |
 | [everyayah.com](https://everyayah.com) | Per-ayah audio for the sync benchmark | none |
+
+---
+
+## Responsible use
+
+- This is a tool for presenting recitations, not for re-uploading other people's work. **Only use recordings you have permission to use**, and credit the reciter. You are responsible for what you publish.
+- The detector and aligner are machine learning. They can be wrong, especially on very melodic (mujawwad) recitation, non-Hafs readings (Warsh and others are **not** detected yet) and noisy audio. **A person who knows the text should check a video before it is published.** The QA report helps, it does not replace that.
+- The bundled Quran text has five ayahs still waiting for review by a reader of Quranic Arabic (see `docs/text-audit.md`).
+- Licences and unconfirmed terms of everything bundled or used: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ---
 
@@ -144,7 +164,8 @@ Browser-automated posting violates TikTok's Terms of Service. Use a dedicated ac
 ## Testing
 
 ```bash
-pip install pytest
-python -m pytest tests -q          # 41 offline tests, a few seconds
+pip install -r requirements-dev.txt
+python -m pytest tests -q          # ~136 offline tests, ~20 s
+python tests/verify_render.py      # renders a clip and checks the right ayah is on screen (network + browser)
 python tests/bench_sync.py         # sync accuracy vs exact ground truth (network + models)
 ```
