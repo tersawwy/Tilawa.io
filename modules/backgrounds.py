@@ -11,6 +11,7 @@ Modes:
               particles that breathe gently with the reciter's voice
 """
 
+from modules.browser import launch as browser_launch
 import json
 import os
 import subprocess
@@ -196,7 +197,7 @@ def _render_generative_chunk(job: dict) -> str:
         stdin=subprocess.PIPE,
     )
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = browser_launch(p)
         page = browser.new_page(viewport={"width": w, "height": h})
         page.set_content(job["html"])
         env = job["envelope"]

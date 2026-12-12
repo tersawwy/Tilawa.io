@@ -20,8 +20,9 @@ from fontTools.ttLib import TTFont
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 from modules import quran_text  # noqa: E402
+from modules.browser import launch as browser_launch  # noqa: E402
 
-FONTS = ["assets/fonts/ScheherazadeNew-Regular.ttf", "assets/fonts/KFGQPC-Uthmanic-HAFS.otf"]
+FONTS = ["assets/fonts/ScheherazadeNew-Regular.ttf"]   # pass other font paths on the command line to compare
 EXTRA = "۝٠١٢٣٤٥٦٧٨٩ "  # ayah-end sign, Arabic-Indic digits, space (added by the renderer)
 
 
@@ -64,7 +65,7 @@ def sheet(out, fonts):
         rows += f"<style>@font-face{{font-family:F{abs(zlib.crc32(fp.encode()))};src:url('{uri}')}}</style><div style=\"font-family:F{abs(zlib.crc32(fp.encode()))};font-size:54px;direction:rtl;line-height:1.9\">"
         rows += "".join(f"<div>{t}</div>" for t in worst) + "</div>"
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = browser_launch(p)
         pg = b.new_page(viewport={"width": 1100, "height": 400})
         pg.set_content(f"<body style='background:#fff;color:#000;margin:20px'>{rows}</body>")
         pg.evaluate("() => document.fonts.ready")

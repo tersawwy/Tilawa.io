@@ -9,6 +9,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from modules import quran_text
+from modules.browser import launch as browser_launch
 from modules.ayah_layer import _ayah_html, _template, arabic_indic, DEFAULT_TEXT
 
 FONT = os.path.join(os.path.dirname(__file__), "..", "assets", "fonts", "ScheherazadeNew-Regular.ttf")
@@ -21,7 +22,7 @@ def test_dom_roundtrip_all_ayahs():
         cases.append((f"{s}:{a}", _ayah_html(words, a, True), " ".join(words) + f" ۝{arabic_indic(a)}"))
     with sync_playwright() as p:
         try:
-            browser = p.chromium.launch()
+            browser = browser_launch(p)
         except Exception as e:  # Chromium not installed
             pytest.skip(f"Chromium unavailable: {e}")
         page = browser.new_page(viewport={"width": 1080, "height": 1920})

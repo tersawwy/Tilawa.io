@@ -10,6 +10,7 @@ Ayah text layer for the mushaf renderer.
   surah title and the ayah images (fade + gentle upward drift) with the audio.
 """
 
+from modules.browser import launch as browser_launch
 import base64
 import os
 from dataclasses import dataclass
@@ -196,7 +197,7 @@ def render_text_images(
     title_img = None
 
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = browser_launch(p)
         page = browser.new_page(viewport={"width": W, "height": H})
         page.set_content(_template(font_path, text, W))
         page.evaluate("() => document.fonts.ready")

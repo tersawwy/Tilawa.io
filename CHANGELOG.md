@@ -25,6 +25,8 @@
 - Footage downloads run 4 at a time (via `.part` files); the per-mood pool is 6 clips, not 12.
 
 ### Packaging
+- MIT `LICENSE`, `Dockerfile` + `docker-compose.yml` (CPU image, non-root, volumes for settings/models/footage).
+- Fixed `web/package-lock.json`: it was missing Linux-only packages, so `npm ci` failed on Linux.
 - `pyproject.toml`, split requirements, `constraints.txt` (the tested versions), ruff config, GitHub workflows, `THIRD_PARTY_NOTICES.md`.
 - Removed: the unverified KFGQPC font file, an unused font, a placeholder zip.
 
@@ -32,4 +34,4 @@
 - Non-Hafs recitations (Warsh etc.): see README "Responsible use".
 - Very melodic (mujawwad) recitation is only partly aligned.
 - word-pop renders in Python frame by frame and is slow; mushaf is fast.
-- Windows is untested; no LICENSE file has been chosen yet.
+- Windows is untested.

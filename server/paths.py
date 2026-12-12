@@ -4,9 +4,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent          # the QuranAI repo
-APP_SUPPORT = Path.home() / "Library" / "Application Support" / "Tilawa"
+# TILAWA_DATA_DIR / TILAWA_OUTPUT_DIR let Docker (or anyone) put settings and videos on a mounted volume.
+APP_SUPPORT = Path(os.environ.get("TILAWA_DATA_DIR") or (Path.home() / "Library" / "Application Support" / "Tilawa"))
 SETTINGS_FILE = APP_SUPPORT / "settings.json"
-DEFAULT_OUTPUT = Path.home() / "Movies" / "Tilawa"
+DEFAULT_OUTPUT = Path(os.environ.get("TILAWA_OUTPUT_DIR") or (Path.home() / "Movies" / "Tilawa"))
 WEB_DIST = ROOT / "web" / "dist"
 
 if str(ROOT) not in sys.path:

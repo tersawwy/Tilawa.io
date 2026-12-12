@@ -1,6 +1,6 @@
 # Third-party notices
 
-Tilawa itself has **no licence file yet** (the author has not chosen one). Everything below keeps its own terms.
+Tilawa's own code is MIT-licensed (see `LICENSE`). Everything below keeps its own terms; MIT does not cover it.
 "Confirmed" means read from the source named in the last column on 2026-12-12; "unconfirmed" means I could not
 verify it and you should check before redistributing.
 

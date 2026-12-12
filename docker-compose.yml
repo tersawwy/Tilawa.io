@@ -1,0 +1,21 @@
+# docker compose up --build        then open http://127.0.0.1:8765
+services:
+  tilawa:
+    build: .
+    image: tilawa
+    ports:
+      - "127.0.0.1:8765:8765"     # only this computer; the app has no login
+    environment:
+      # optional: real nature footage (otherwise a generated background is used)
+      PIXABAY_API_KEY: ${PIXABAY_API_KEY:-}
+      PEXELS_API_KEY: ${PEXELS_API_KEY:-}
+    volumes:
+      - tilawa-data:/data                        # settings + finished videos
+      - tilawa-models:/home/tilawa/.cache/huggingface   # ~1.6 GB of models, downloaded once
+      - tilawa-footage:/app/cache                # cached nature footage
+    restart: unless-stopped
+
+volumes:
+  tilawa-data:
+  tilawa-models:
+  tilawa-footage:

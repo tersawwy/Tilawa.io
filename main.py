@@ -44,7 +44,7 @@ def load_dotenv(path: str = ".env"):
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="QuranAI — Generate and post Quran recitation TikTok videos"
+        description="Tilawa — turn a Quran recitation on YouTube into a subtitled video (posting to TikTok is optional and off by default)"
     )
     parser.add_argument("--url", required=True, help="YouTube video URL")
     parser.add_argument("--surah", type=int, default=None, help="(Optional) Override: Surah number (1-114)")
@@ -99,7 +99,7 @@ def parse_args():
         choices=["video", "ambient"],
         default=None,
         help="Mushaf background: 'video' (the YouTube video itself, softly blurred) or "
-             "'ambient' (calm moving scene: Pexels footage if a key is set, else generative). "
+             "'ambient' (calm moving scene: Pixabay or Pexels footage if a key is set, else generated). "
              "Overrides render.background in config.yaml.",
     )
     parser.add_argument(

@@ -9,6 +9,7 @@ word-pop (legacy): one word at a time over B-roll scenes, frame-by-frame
   with MoviePy.
 """
 
+from modules.browser import launch as browser_launch
 import base64
 import io
 import json
@@ -281,7 +282,7 @@ def _prerender_arabic(timed_words: List[dict], config: dict, W: int, mode: str =
     cache = {}
 
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = browser_launch(p)
         page = browser.new_page(viewport={"width": W, "height": 600})
 
         # Font is embedded as base64 so it's available immediately, but we still
