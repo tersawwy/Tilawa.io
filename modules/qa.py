@@ -48,6 +48,12 @@ def build_strip(timed_words: List[dict]) -> List[dict]:
     return runs
 
 
+# Measured on 35 runs (docs/riwaya-measurements.md): no signal in the pipeline separates
+# Warsh from Hafs reliably, so the report says what it does NOT check instead of guessing.
+SCOPE_NOTE = ("checked against the Hafs 'an 'Asim text only; other readings (e.g. Warsh) are NOT detected, "
+              "so a person who knows the recitation should listen before publishing")
+
+
 def build_report(timed_words: List[dict], meta: dict, audio_duration: Optional[float] = None,
                  qa_cfg: Optional[dict] = None, riwaya: Optional[dict] = None) -> dict:
     cfg = {**DEFAULTS, **(qa_cfg or {})}
@@ -151,6 +157,7 @@ def build_report(timed_words: List[dict], meta: dict, audio_duration: Optional[f
         "strip": [{"ref": f"{surah}:{r['ayah']}", "start_s": round(r["start_s"], 2),
                    "end_s": round(r["end_s"], 2), "repeat": r["repeat"]} for r in build_strip(timed_words)],
         "text_sha256": meta.get("text_sha256"),
+        "scope": SCOPE_NOTE,
         "gates": gates,
         "warnings": warnings,
         "upload_allowed": not gates,
@@ -178,5 +185,6 @@ def format_summary(r: dict) -> str:
     ]
     lines += [f"BLOCKED  {g['gate']}: {g['message']}" for g in r["gates"]]
     lines += [f"warning  {w['warning']}: {w['message']}" for w in r["warnings"]]
+    lines.append("Scope: " + r.get("scope", SCOPE_NOTE))
     lines.append("Upload: " + ("allowed" if r["upload_allowed"] else "REFUSED"))
     return "\n".join(lines)

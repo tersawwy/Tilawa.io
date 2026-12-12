@@ -110,3 +110,10 @@ def test_issues_carry_a_timestamp():
     assert r["warnings"][0]["t_s"] == 3.0                      # partial ayah 2 starts at 3.0
     r = build_report(ayah(1, 0, timing="heard") + ayah(2, 3), META)
     assert r["gates"][0]["t_s"] == 0.0
+
+
+def test_report_states_its_scope_and_summary_prints_it():
+    from modules.qa import format_summary
+    r = build_report(clean(), META)
+    assert "Hafs" in r["scope"] and "NOT detected" in r["scope"]
+    assert "Scope:" in format_summary(r)
