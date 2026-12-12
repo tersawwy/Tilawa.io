@@ -107,6 +107,11 @@ def parse_args():
              "Overrides sourcing.mood in config.yaml.",
     )
     parser.add_argument(
+        "--moody",
+        action="store_true",
+        help="word-pop: darker, cooler, slightly desaturated footage (brightness 0.42, navy dim, 25%% less colour).",
+    )
+    parser.add_argument(
         "--no-text-panel",
         action="store_true",
         help="word-pop: no dark box behind the words (bare text). Overrides render.word_pop.panel.",
@@ -193,6 +198,9 @@ def run():
             sys.exit(f"main.py: error: unknown --text-theme '{args.text_theme}'. Choose one of: {', '.join(themes)}.")
         config.setdefault("render", {})["text_theme"] = args.text_theme
 
+    if args.moody:
+        bg = config.setdefault("background", {})
+        bg.update({"brightness": 0.42, "dim_color": [6, 10, 22], "desaturate": 0.25})
     if args.no_text_panel:
         config.setdefault("render", {}).setdefault("word_pop", {})["panel"] = False
 

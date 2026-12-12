@@ -415,6 +415,8 @@ def _make_frame_word_pop(
     from modules.scene_manager import build_scenes, load_scenes
 
     brightness = config["background"]["brightness"]
+    dim_rgb    = tuple(config["background"].get("dim_color", (0, 0, 0)))
+    desat      = float(config["background"].get("desaturate", 0.0))
     wp_cfg     = config.get("render", {}).get("word_pop", {})
     aspect     = config.get("output", {}).get("aspect", "portrait")
 
@@ -465,7 +467,9 @@ def _make_frame_word_pop(
             bg_frame = np.zeros((H, W, 3), dtype=np.uint8)
 
         frame = Image.fromarray(bg_frame).resize((W, H), Image.LANCZOS)
-        dark  = Image.new("RGB", (W, H), (0, 0, 0))
+        if desat > 0:
+            frame = Image.blend(frame, frame.convert("L").convert("RGB"), desat)
+        dark  = Image.new("RGB", (W, H), dim_rgb)
         frame = Image.blend(frame, dark, 1.0 - brightness)
 
         draw = ImageDraw.Draw(frame)

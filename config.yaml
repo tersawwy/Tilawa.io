@@ -10,6 +10,8 @@ arabic:
 
 background:
   brightness: 0.78           # word-pop B-roll darkening
+  dim_color: [0, 0, 0]       # word-pop: colour the footage is dimmed toward (navy = moodier)
+  desaturate: 0.0            # word-pop: 0-1, drain colour from the footage
   blur: 10                   # --background video: blur strength (at 1/3 resolution)
   video_brightness: -0.14    # --background video: dimming
   video_sharp_intro: true    # --background video: sharp until recitation starts, then dissolve to blurred
