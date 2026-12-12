@@ -241,7 +241,14 @@ def run():
     clips, background_path, video_path = None, None, None
     if style == "word-pop":
         n_clips = config.get("sourcing", {}).get("clips_per_video", 8)
-        clips = fetch_cinematic_clips(config, n_clips=n_clips)
+        mood = (config.get("sourcing", {}).get("mood") or "auto") if args.mood else "auto"
+        if mood != "auto":
+            # an explicitly chosen mood (--mood waterfall) wins over the generic queries
+            from modules.sourcing import fetch_nature_clips
+            _W = 1920 if aspect == "landscape" else 1080
+            clips = fetch_nature_clips(config, mood, aspect, _W, n=n_clips) or fetch_cinematic_clips(config, n_clips=n_clips)
+        else:
+            clips = fetch_cinematic_clips(config, n_clips=n_clips)
         background_path = clips[0] if clips else None
         print(f"    B-roll clips: {len(clips)} clip(s) fetched")
     elif background == "video":
