@@ -62,9 +62,20 @@ def parse_args():
         help="Seconds of audio to clip from the video. Overrides video.duration in config.yaml.",
     )
     parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print the full stack trace when something fails.",
+    )
+    parser.add_argument(
+        "--upload",
+        action="store_true",
+        help="EXPERIMENTAL: post the video to TikTok through browser automation, which may break "
+             "TikTok's Terms of Service. Off by default; posts as private unless tiktok.privacy says otherwise.",
+    )
+    parser.add_argument(
         "--no-upload",
         action="store_true",
-        help="Skip TikTok upload — render only",
+        help="Render only (the default). Kept for older scripts; wins over --upload.",
     )
     parser.add_argument(
         "--config",
@@ -345,8 +356,8 @@ def run():
          size_bytes=os.path.getsize(output_path))
 
     # ── Module 4: TikTok Upload ──────────────────────────────────
-    if args.no_upload:
-        print("[4/4] Upload — skipped (--no-upload flag set)")
+    if args.no_upload or not args.upload:
+        print("[4/4] Upload — skipped (pass --upload to post; experimental)")
     elif aspect == "landscape":
         print("[4/4] Upload — skipped (landscape render; TikTok is portrait-only here)")
     elif not qa_report["upload_allowed"]:
@@ -388,19 +399,8 @@ def run():
 
 def classify_error(exc: BaseException) -> dict:
     """Map an exception to the small set of error codes a front-end can explain."""
-    text = f"{type(exc).__name__}: {exc}".lower()
-    if isinstance(exc, OSError) and getattr(exc, "errno", None) == 28 or "no space left" in text:
-        import shutil
-        free = shutil.disk_usage(".").free
-        return {"code": "disk_full", "free_bytes": free, "need_bytes": None}
-    if "private video" in text or "sign in" in text or "not available in your country" in text \
-            or "video unavailable" in text or "this video is" in text:
-        return {"code": "private_video"}
-    if "unsupported url" in text or "is not a valid url" in text or "invalid url" in text:
-        return {"code": "bad_url"}
-    if any(k in text for k in ("name resolution", "connection", "network is unreachable", "timed out", "max retries")):
-        return {"code": "no_network"}
-    return {"code": "unknown"}
+    from modules.errors import classify
+    return classify(exc)
 
 
 def main():
@@ -411,9 +411,14 @@ def main():
     except Exception as e:  # noqa: BLE001 — report, then fail loudly
         import traceback
 
+        from modules.errors import message
+
         info = classify_error(e)
         emit("error", message=str(e)[:500], **info)
-        traceback.print_exc()
+        # The web app (TILAWA_EVENTS=1) keeps the full trace in its log view.
+        if os.environ.get("TILAWA_VERBOSE") or os.environ.get("TILAWA_EVENTS") or "--verbose" in sys.argv:
+            traceback.print_exc()
+        print(f"\nError: {message(e, info)}", file=sys.stderr)
         sys.exit(1)
 
 

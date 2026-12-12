@@ -1,6 +1,6 @@
 # 4. TikTok Upload
 
-The last pipeline stage can post the finished video to TikTok automatically. It is **optional** — add `--no-upload` to skip it, and upload the file from `output/` by hand instead.
+The last pipeline stage can post the finished video to TikTok automatically. It is **optional, experimental and off by default**: it only runs when you pass `--upload`, and browser-automated posting may break TikTok's Terms of Service. Otherwise upload the file from `output/` by hand.
 
 > ⚠️ **Read this first**
 > - Automating TikTok with a browser **violates TikTok's Terms of Service**. Use a dedicated account you can afford to lose.
@@ -49,7 +49,7 @@ tiktok:
 
 `{surah_name_ar}` and `{surah_name_en}` are filled in automatically from the detected surah (e.g. `الملك | Surah Al-Mulk`). The hashtags go on the line below.
 
-## Step 4 — Run without `--no-upload`
+## Step 4 — Run with `--upload`
 
 ```bash
 python main.py --url "https://www.youtube.com/watch?v=VIDEO_ID" --duration 45

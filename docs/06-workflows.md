@@ -24,7 +24,7 @@ sequenceDiagram
     Y-->>M: tmp/timed_words.json + tmp/sync_meta.json
     M->>R: render_video(style, background)
     R-->>M: output/final_video.mp4
-    alt without --no-upload
+    alt with --upload
         M->>T: upload_to_tiktok(video, caption from sync_meta)
         T-->>M: post URL
     end

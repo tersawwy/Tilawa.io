@@ -7,7 +7,7 @@ Everything is driven by one command: `python main.py`. This page covers every fl
 ## The basic command
 
 ```bash
-python main.py --url "<YouTube URL>" --duration 45 --no-upload
+python main.py --url "<YouTube URL>" --duration 45
 ```
 
 - `--url` is the only required flag.
@@ -31,7 +31,7 @@ python main.py --url "<YouTube URL>" --duration 45 --no-upload
 | `--aspect` | `portrait` | `portrait` (1080×1920, TikTok/Reels/Shorts) or `landscape` (1920×1080, never uploaded to TikTok) |
 | `--mood` | `auto` | Nature footage for `--background ambient` (Pixabay key, Pexels key, or your own clips): `rain`, `mountains`, `sky`, `ocean`, `forest`, or `auto` (one per surah) |
 | `--output` | `output/final_video.mp4` | Output file path |
-| `--no-upload` | off | Render only; skip posting to TikTok |
+| `--upload` | off | EXPERIMENTAL: post to TikTok after rendering (may break TikTok's terms). Render-only is the default; `--no-upload` is kept as a no-op alias |
 | `--config` | `config.yaml` | Use a different config file |
 
 `--style`, `--aspect`, `--background` and `--mood` override the matching values in [`config.yaml`](03-configuration.md).
@@ -43,14 +43,14 @@ python main.py --url "<YouTube URL>" --duration 45 --no-upload
 ### 1. Fully automatic (recommended starting point)
 
 ```bash
-python main.py --url "https://www.youtube.com/watch?v=VIDEO_ID" --duration 45 --no-upload
+python main.py --url "https://www.youtube.com/watch?v=VIDEO_ID" --duration 45
 ```
 
 ### 2. Start from a specific point in a long video
 
 ```bash
 python main.py --url "https://www.youtube.com/watch?v=VIDEO_ID" \
-  --start-time 00:12:30 --duration 50 --no-upload
+  --start-time 00:12:30 --duration 50
 ```
 
 Tip: start 1–2 seconds **before** the reciter begins an ayah so the first ayah fades in naturally.
@@ -59,7 +59,7 @@ Tip: start 1–2 seconds **before** the reciter begins an ayah so the first ayah
 
 ```bash
 python main.py --url "https://www.youtube.com/watch?v=VIDEO_ID" \
-  --duration 45 --background video --no-upload
+  --duration 45 --background video
 ```
 
 The video plays **sharp** until just before the first recited word, then dissolves into a soft, dimmed blur so the Arabic text is easy to read. (Turn the sharp intro off with `background.video_sharp_intro: false`.) The blur also hides any text that is already burned into the source video.
@@ -67,14 +67,14 @@ The video plays **sharp** until just before the first recited word, then dissolv
 ### 4. Calm ambient background (default)
 
 ```bash
-python main.py --url "..." --duration 45 --background ambient --no-upload
+python main.py --url "..." --duration 45 --background ambient
 ```
 
 - **No key and no clips of your own:** a generative animated scene — slow aurora light, a soft beam from above and drifting particles that gently brighten with the reciter's voice. The palette (night / dawn / emerald) is picked per surah, or set it with `render.theme`.
 - **With a Pixabay key** (`PIXABAY_API_KEY` in `.env`; Pexels also works if you have an old key): real nature footage with slow dissolves and a warm grade. One mood per video — pick it with `--mood`:
 
 ```bash
-python main.py --url "..." --duration 45 --mood rain --no-upload
+python main.py --url "..." --duration 45 --mood rain
 ```
 
   Clips are cached per mood in `cache/nature/<portrait|landscape>/<mood>/` (12 per mood, `sourcing.mood_pool`); each video uses a random 6, so later runs need no downloads. Delete a mood folder to refresh it. You can also drop your own `.mp4` clips into these folders — they're used with no key at all. Portrait clips are native-portrait or ~4K landscape (centre-cropped, never upscaled), so a portrait pool can be ~1 GB per mood.
@@ -85,7 +85,7 @@ If auto-detection picks the wrong passage (rare, but possible with noisy audio),
 
 ```bash
 python main.py --url "..." --duration 45 \
-  --surah 67 --start-ayah 1 --end-ayah 5 --no-upload
+  --surah 67 --start-ayah 1 --end-ayah 5
 ```
 
 > The override only applies when **all three** of `--surah`, `--start-ayah` and `--end-ayah` are given.
@@ -95,7 +95,7 @@ Repeats and pauses are still detected from the audio inside that range.
 ### 6. Landscape video (YouTube)
 
 ```bash
-python main.py --url "..." --duration 60 --aspect landscape --mood mountains --no-upload
+python main.py --url "..." --duration 60 --aspect landscape --mood mountains
 ```
 
 Text sits in a narrower centred column (62% of the width) with its own size preset; Pexels clips are fetched in landscape orientation. Landscape renders are never posted to TikTok.
@@ -111,8 +111,8 @@ Requires cookies — read [TikTok Upload](04-tiktok-upload.md) first, and set `t
 ### 8. Several variants of the same clip
 
 ```bash
-python main.py --url "..." --duration 45 --background video   --output output/clip_video.mp4   --no-upload
-python main.py --url "..." --duration 45 --background ambient --output output/clip_ambient.mp4 --no-upload
+python main.py --url "..." --duration 45 --background video   --output output/clip_video.mp4  
+python main.py --url "..." --duration 45 --background ambient --output output/clip_ambient.mp4
 ```
 
 ---

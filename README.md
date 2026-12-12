@@ -25,7 +25,7 @@ pip install -r requirements.txt
 playwright install chromium
 
 # 3. Make a video (first run downloads ~1.8 GB of models)
-python main.py --url "https://www.youtube.com/watch?v=7RHYNhg8xEg" --duration 45 --no-upload
+python main.py --url "https://www.youtube.com/watch?v=7RHYNhg8xEg" --duration 45
 ```
 
 Your video is at `output/final_video.mp4`.
@@ -38,19 +38,19 @@ Your video is at `output/final_video.mp4`.
 
 ```bash
 # Automatic: surah, ayahs, repeats and pauses detected from the audio
-python main.py --url "<YouTube URL>" --duration 45 --no-upload
+python main.py --url "<YouTube URL>" --duration 45
 
 # Start at a point in a long video
-python main.py --url "<YouTube URL>" --start-time 00:12:30 --duration 50 --no-upload
+python main.py --url "<YouTube URL>" --start-time 00:12:30 --duration 50
 
 # Use the sheikh's own video as the background
-python main.py --url "<YouTube URL>" --duration 45 --background video --no-upload
+python main.py --url "<YouTube URL>" --duration 45 --background video
 
 # Force the passage if auto-detection gets it wrong
-python main.py --url "<YouTube URL>" --surah 67 --start-ayah 1 --end-ayah 5 --no-upload
+python main.py --url "<YouTube URL>" --surah 67 --start-ayah 1 --end-ayah 5
 
 # Landscape (YouTube) instead of vertical
-python main.py --url "<YouTube URL>" --duration 60 --aspect landscape --no-upload
+python main.py --url "<YouTube URL>" --duration 60 --aspect landscape
 
 # Render and post to TikTok (see docs/04-tiktok-upload.md first)
 python main.py --url "<YouTube URL>" --duration 45
@@ -66,7 +66,7 @@ python main.py --url "<YouTube URL>" --duration 45
 | `--aspect` | `portrait` | `portrait` 1080×1920 or `landscape` 1920×1080 |
 | `--style` | `mushaf` | `mushaf` (whole ayah) or `word-pop` (legacy, one word at a time) |
 | `--output` | `output/final_video.mp4` | Output path |
-| `--no-upload` | off | Don't post to TikTok |
+| `--upload` | off | EXPERIMENTAL: post to TikTok after rendering (browser automation, may break TikTok's terms). Render-only is the default; `--no-upload` is kept as a no-op alias |
 | `--config` | `config.yaml` | Config file |
 
 More in the **[Usage Guide](docs/02-usage.md)** and the **[Configuration Reference](docs/03-configuration.md)**.
@@ -137,7 +137,7 @@ Architecture, workflows and design decisions: **[docs/](docs/README.md)**
 
 ## ⚠️ About TikTok automation
 
-Browser-automated posting violates TikTok's Terms of Service. Use a dedicated account, keep `tiktok.privacy: "private"` while testing, expect to re-export cookies about every 30 days, and expect UI changes to break it occasionally. `--no-upload` plus a manual upload always works.
+Browser-automated posting violates TikTok's Terms of Service. Use a dedicated account, keep `tiktok.privacy: "private"` while testing, expect to re-export cookies about every 30 days, and expect UI changes to break it occasionally. Rendering without `--upload` and posting by hand always works.
 
 ---
 

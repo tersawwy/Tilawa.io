@@ -72,12 +72,12 @@ playwright install chromium
 python main.py \
   --url "https://www.youtube.com/watch?v=7RHYNhg8xEg" \
   --duration 45 \
-  --no-upload
+ 
 ```
 
 That URL is a Minshawi recitation of Surah Al-Qiyamah; any Quran recitation on YouTube works.
 
-**Always keep `--no-upload` while you're testing** — without it the pipeline tries to post to TikTok at the end.
+Nothing is posted unless you pass `--upload` (experimental, may break TikTok's Terms of Service). `--no-upload` is accepted for older scripts and does nothing extra.
 
 ### What happens on the first run
 
@@ -96,7 +96,7 @@ That URL is a Minshawi recitation of Surah Al-Qiyamah; any Quran recitation on Y
         4.72– 44.14s  1:1 → 6:4
 [3/4] Render — compositing 1080×1920 (portrait) video (style=mushaf)...
     Background: generative scene (theme=dawn)
-[4/4] Upload — skipped (--no-upload flag set)
+[4/4] Upload — skipped (pass --upload to post; experimental)
   Done! Video saved to: output/final_video.mp4
 ```
 
