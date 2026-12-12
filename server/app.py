@@ -302,7 +302,8 @@ def _download(model: dict):
     try:
         from huggingface_hub import snapshot_download
 
-        snapshot_download(model["repo"], allow_patterns=["*.json", "*.txt", "model.safetensors"])
+        from modules.model_revisions import revision
+        snapshot_download(model["repo"], revision=revision(model["repo"]), allow_patterns=["*.json", "*.txt", "model.safetensors"])
     except Exception as e:  # noqa: BLE001
         _downloads[model["id"]] = f"{type(e).__name__}: {e}"
     else:

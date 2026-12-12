@@ -24,6 +24,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from modules.model_revisions import revision
+
 
 SAMPLE_RATE = 16000
 
@@ -359,8 +361,9 @@ def _get_ctc(model_name: str = CTC_MODEL):
         import torch
         from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor
 
-        proc = Wav2Vec2Processor.from_pretrained(model_name)
-        model = Wav2Vec2ForCTC.from_pretrained(model_name).eval()
+        rev = revision(model_name)
+        proc = Wav2Vec2Processor.from_pretrained(model_name, revision=rev)
+        model = Wav2Vec2ForCTC.from_pretrained(model_name, revision=rev).eval()
         device = "mps" if torch.backends.mps.is_available() else "cpu"
         try:
             model = model.to(device)
@@ -555,10 +558,10 @@ def transcribe_text(audio: np.ndarray, model_name: str = ASR_MODEL) -> str:
     if _ASR is None or _ASR[0] != model_name:
         from transformers import GenerationConfig
 
-        asr = pipeline("automatic-speech-recognition", model=model_name, device="cpu")
+        asr = pipeline("automatic-speech-recognition", model=model_name, revision=revision(model_name), device="cpu")
         # tarteel's checkpoint ships an outdated generation config that rejects
         # the `language` argument; the base Whisper config is compatible.
-        asr.model.generation_config = GenerationConfig.from_pretrained(ASR_GENERATION_CONFIG)
+        asr.model.generation_config = GenerationConfig.from_pretrained(ASR_GENERATION_CONFIG, revision=revision(ASR_GENERATION_CONFIG))
         _ASR = (model_name, asr)
     out = _ASR[1](
         {"raw": audio, "sampling_rate": SAMPLE_RATE},
