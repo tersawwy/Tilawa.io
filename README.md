@@ -71,8 +71,10 @@ computer, needs no paid service and no account, and **never posts anything anywh
 | The fastest rendering on an Apple Silicon Mac | **[Option B: Mac launcher](#option-b-mac-launcher)** (uses the Mac's hardware video encoder) |
 | To hack on the code, or use only the command line | **[Option C: manual install](#option-c-manual-install-macos--linux)** |
 
-Rough disk use for any option: about 1.6 GB of speech models (downloaded once), about 0.6 GB for Chromium, a few GB
-for Python packages, plus the nature footage you cache (each mood is about 6 clips).
+Rough disk use for any option: about 1.6 GB of speech models (downloaded once), about 0.6 GB for Chromium, about
+1 GB of Python packages (PyTorch is most of it), and the nature footage cache. Footage clips are shrunk after download
+to what a video can use (roughly 10-70 MB each, not the 300-400 MB 4K originals) and the cache is capped at 3 GB;
+see [Disk space](#disk-space).
 
 ---
 
@@ -386,6 +388,7 @@ Settings live in [`config.yaml`](config.yaml) (every key is commented). The most
 | `background.brightness`, `background.dim_color`, `background.desaturate` | How dark and moody word-pop footage is |
 | `sourcing.moods` | The search words for each footage mood: add your own |
 | `sourcing.mood_pool`, `sourcing.clips_per_video` | Clips cached per mood (6), and used per video (6) |
+| `sourcing.cache_limit_gb` | Footage cache cap (3). Least recently used clips are deleted above it and re-download on demand |
 | `sync.*` | Detection thresholds and alignment costs |
 | `qa.*` | Gate thresholds |
 
@@ -431,9 +434,11 @@ Deeper notes: [`docs/`](docs/README.md), including the [sync deep dive](docs/dee
 
 Stated plainly, with how each was measured:
 
-- **Sync accuracy.** Against clips built from everyayah.com per-ayah recordings (so every ayah's start time is known
-  exactly), the worst error on clean murattal recitation was **0.1 s** in the original benchmark; the extended
-  benchmark (more reciters, degraded audio, edge passages) is in `tests/bench_sync.py`. Run it yourself.
+- **Sync accuracy.** The benchmark builds clips from everyayah.com per-ayah recordings, so every ayah's start time is
+  known exactly. On 2026-12-14 the full matrix (clean murattal, slow and fast reciters, edge passages, reverb, noise,
+  music beds, mujawwad) gave **22 of 23 cases passing** (targets: median ≤ 0.3 s, max ≤ 0.6 s; hard cases max ≤ 1.0 s),
+  with no missed or extra ayahs. The one failure is a Minshawy *mujawwad* clip where one ayah start was detected
+  **3.1 s early**. Run it yourself: `python tests/bench_sync.py`.
 - **On screen.** A rendered clip with known ayah starts showed each ayah appearing **0.28–0.35 s** after its true
   start (target ≤ 0.5 s), the same with the hardware and the software encoder (`tests/verify_render.py`). If your clip
   starts exactly on the first word there is no room for the lead-in, and the first ayah appears about 0.6 s late.
@@ -448,6 +453,26 @@ Stated plainly, with how each was measured:
 - **Windows** is untested. **Linux** is tested through the Docker image only (Debian, arm64; x86-64 is not tested).
 - The web app has some screens that were built but not exercised: the missing-dependency first-run state, the
   model-download retry, the disk-full screen and the system notification.
+
+---
+
+## Disk space
+
+Where the space goes, and how to get it back:
+
+| What | Where | Typical size | To free it |
+|---|---|---|---|
+| Speech models (needed) | `~/.cache/huggingface` | about 1.6 GB | keep; deleting means re-downloading |
+| Nature footage (a cache) | `cache/nature/` | capped at 3 GB (`sourcing.cache_limit_gb`) | `python tools/shrink_cache.py` shrinks old clips in place; deleting the folder is safe, clips re-download when a mood is used |
+| Python packages | `.venv/` | about 1 GB | needed |
+| Chromium | `~/Library/Caches/ms-playwright` (Mac) | about 0.6 GB | needed |
+| Videos you made | `output/`, `~/Movies/Tilawa`, the Docker `tilawa-data` volume | your files | delete what you no longer need |
+| Docker image | Docker's disk | about 3.6 GB | `docker image rm tilawa`, then `docker builder prune` |
+
+Footage clips are shrunk automatically right after they download: cropped to the centre the renderer can show, scaled
+to the frame size, cut to 40 s and stripped of audio. Before this, a portrait video pulled 4K originals (300-400 MB
+each), which is how an early cache reached 6.6 GB; the same cache is now 2.0 GB. `python tools/shrink_cache.py
+--dry-run` shows what would shrink without changing anything.
 
 ---
 
@@ -498,7 +523,7 @@ Setup guide: [`docs/04-tiktok-upload.md`](docs/04-tiktok-upload.md).
 | Word-pop is very slow | Expected (about 24 min for 60 s at 1080p). Use `--style mushaf` |
 | The video is too bright or the text is hard to read | Try `--text-theme softcontrast`, or for word-pop add `--moody` |
 | Out of memory | Close other apps and use a shorter `--duration` |
-| Disk full | Free space. Models are in `~/.cache/huggingface`, footage in `cache/`, videos in `output/` |
+| Disk full / Tilawa uses too much space | See [Disk space](#disk-space) |
 | Anything else | Re-run with `--verbose` and open an issue with the output (remove anything private first) |
 
 More: [`docs/08-troubleshooting.md`](docs/08-troubleshooting.md).

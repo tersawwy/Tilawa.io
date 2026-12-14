@@ -21,6 +21,7 @@
 - `TILAWA_ENCODER=x264` forces the software encoder.
 
 ### Fixes
+- Footage cache no longer balloons: clips are cropped, scaled and cut after download (4K 300-400 MB originals become ~10-70 MB), the cache is capped (`sourcing.cache_limit_gb`, default 3) and `tools/shrink_cache.py` shrinks an existing cache (a 6.64 GB cache became 2.0 GB).
 - word-pop crashed on Pillow 10+ (`Image.ANTIALIAS`).
 - Footage downloads run 4 at a time (via `.part` files); the per-mood pool is 6 clips, not 12.
 

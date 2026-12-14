@@ -194,6 +194,95 @@ def fetch_cinematic_clips(config: dict, n_clips: int = 8) -> list:
     return clips
 
 
+# ─────────────────────────────────────────────────────────────
+# Keep the footage cache small
+# ─────────────────────────────────────────────────────────────
+
+def _probe_clip(path: str) -> Optional[dict]:
+    import json as _json
+    import subprocess
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+             "stream=width,height:format=duration", "-of", "json", path],
+            capture_output=True, text=True, check=True).stdout
+        d = _json.loads(out)
+        st = d["streams"][0]
+        return {"w": int(st["width"]), "h": int(st["height"]), "dur": float(d["format"]["duration"]),
+                "size": os.path.getsize(path)}
+    except Exception:
+        return None
+
+
+def shrink_clip(path: str, W: int, H: int, max_seconds: float = 40.0) -> bool:
+    """Re-encode a footage clip to what a W×H video can use, in place.
+
+    Pixabay serves 4K landscape clips of 30-60 s (300-400 MB each) for portrait frames. The
+    renderer scales a clip to cover the frame and crops the centre (with a 6% pan margin), so
+    most of a wide clip is never shown. The clip is therefore cropped to the centre region
+    with a 15% margin, scaled to just cover the frame plus the pan margin (never below it),
+    cut to ``max_seconds`` and stripped of audio. Returns True when the file was rewritten;
+    if anything fails the original is kept.
+    """
+    import subprocess
+
+    info = _probe_clip(path)
+    if not info:
+        return False
+    w, h = info["w"], info["h"]
+    aspect = W / H
+    # keep only the centre the renderer can show (+15%) when the clip is wider than the frame
+    cw = min(w, int(round(h * aspect * 1.15 / 2)) * 2) if w / h > aspect * 1.2 else w
+    need_w, need_h = W * 1.07, H * 1.07                       # frame + pan margin
+    factor = min(1.0, max(need_w / cw, need_h / h))
+    nw, nh = int(round(cw * factor / 2)) * 2, int(round(h * factor / 2)) * 2
+    heavy = info["size"] / max(info["dur"], 1.0) > 1_200_000   # > ~10 Mbit/s
+    if cw >= w and factor >= 0.97 and info["dur"] <= max_seconds + 1 and not heavy:
+        return False                                           # already small enough
+    if cw < w and factor >= 0.97 and w <= cw * 1.02 and info["dur"] <= max_seconds + 1 and not heavy:
+        return False
+    vf = (f"crop={cw}:{h}:(iw-{cw})/2:0," if cw < w else "") + f"scale={nw}:{nh}"
+    tmp = path + ".small.mp4"
+    cmd = ["ffmpeg", "-y", "-v", "error", "-i", path, "-t", f"{max_seconds:.2f}", "-an",
+           "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+           "-pix_fmt", "yuv420p", "-movflags", "+faststart", tmp]
+    try:
+        subprocess.run(cmd, check=True, capture_output=True)
+        if os.path.getsize(tmp) < info["size"]:
+            os.replace(tmp, path)
+            return True
+    except Exception as e:
+        print(f"      Could not shrink {os.path.basename(path)}: {e}")
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return False
+
+
+def prune_cache(root: Path, limit_gb: float, keep=()) -> int:
+    """Delete the least recently used footage clips under ``root`` until it is under
+    ``limit_gb``. Clips in ``keep`` are never deleted. Returns bytes freed. The clips are
+    only a cache: a deleted one is downloaded again the next time its mood is used."""
+    keep = {str(Path(k).resolve()) for k in keep}
+    files = [p for p in Path(root).rglob("*.mp4") if p.is_file()]
+    total = sum(p.stat().st_size for p in files)
+    limit = int(limit_gb * 1e9)
+    freed = 0
+    for p in sorted(files, key=lambda p: p.stat().st_mtime):
+        if total <= limit:
+            break
+        if str(p.resolve()) in keep:
+            continue
+        size = p.stat().st_size
+        try:
+            p.unlink()
+        except OSError:
+            continue
+        total -= size
+        freed += size
+    return freed
+
+
 def fetch_nature_clips(config: dict, mood: str, orientation: str, W: int, n: int = 6) -> list:
     """Calm nature clips for one mood (rain, mountains, sky...), from a
     persistent per-mood pool in cache/nature/<orientation>/<mood>/ that
@@ -222,10 +311,22 @@ def fetch_nature_clips(config: dict, mood: str, orientation: str, W: int, n: int
         new = _pexels_fetch(pexels_key, queries, pool_size - len(pool), W, cache_dir,
                             orientation=orientation, fit=True, skip={Path(p).name for p in pool})
         pool, fetched = sorted(set(pool) | set(new)), True
+    saved = sum(1 for p in pool if shrink_clip(p, W, H))
+    if saved:
+        print(f"    Shrank {saved} footage clip(s) to the size this video needs")
     if pool and not fetched:
         print(f"    Nature clips cached — {len(pool)} '{mood}' clip(s) in {cache_dir}")
     random.shuffle(pool)
-    return pool[:n]
+    chosen = pool[:n]
+    for p in chosen:                      # mark as recently used (the prune keeps these)
+        try:
+            os.utime(p)
+        except OSError:
+            pass
+    freed = prune_cache(Path("cache/nature"), float(sc.get("cache_limit_gb", 3)), keep=pool)
+    if freed:
+        print(f"    Cache over its {sc.get('cache_limit_gb', 3)} GB limit: removed {freed / 1e9:.1f} GB of old footage")
+    return chosen
 
 
 def _pexels_pick_file(video_files: list, min_width: int, orientation: Optional[str] = None,
